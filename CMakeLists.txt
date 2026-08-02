@@ -1,141 +1,179 @@
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.22)
 
-# The Pico SDK must be imported before project().
-include(cmake/pico_sdk_import.cmake)
+option(GASB_NATIVE_BUILD "Build host-side unit tests instead of RP2350 firmware" OFF)
+option(GASB_ENABLE_SANITIZERS "Enable host address/undefined-behaviour sanitizers" OFF)
 
-project(pico2w_elrs_reader C CXX ASM)
+if(GASB_NATIVE_BUILD)
+    project(gasb_one_native LANGUAGES CXX)
+
+    set(CMAKE_CXX_STANDARD 17)
+    set(CMAKE_CXX_STANDARD_REQUIRED ON)
+    set(CMAKE_CXX_EXTENSIONS OFF)
+    set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+    include(CTest)
+    include(cmake/CompilerWarnings.cmake)
+
+    add_library(gasb_contracts INTERFACE)
+    target_include_directories(gasb_contracts INTERFACE "${CMAKE_CURRENT_LIST_DIR}/include")
+    gasb_apply_project_warnings(gasb_contracts)
+
+    add_subdirectory(third_party/Catch2 EXCLUDE_FROM_ALL)
+    add_subdirectory(tests/native)
+
+    add_custom_target(check-no-arduino
+        COMMAND "${CMAKE_COMMAND}"
+            "-DGASB_SOURCE_DIR=${CMAKE_CURRENT_LIST_DIR}"
+            -P "${CMAKE_CURRENT_LIST_DIR}/cmake/CheckNoArduino.cmake"
+        VERBATIM
+    )
+    add_test(NAME no_arduino_dependencies
+        COMMAND "${CMAKE_COMMAND}"
+            "-DGASB_SOURCE_DIR=${CMAKE_CURRENT_LIST_DIR}"
+            -P "${CMAKE_CURRENT_LIST_DIR}/cmake/CheckNoArduino.cmake"
+    )
+
+    return()
+endif()
+
+set(PICO_BOARD pico2_w CACHE STRING "Board type")
+include(pico_sdk_import.cmake)
+
+project(gasb_one VERSION 0.1.0 LANGUAGES C CXX ASM)
 
 set(CMAKE_C_STANDARD 11)
+set(CMAKE_C_STANDARD_REQUIRED ON)
+# Pico SDK 2.2.0 uses the GNU `asm` spelling in its C sources.
+set(CMAKE_C_EXTENSIONS ON)
 set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 pico_sdk_init()
+include(FreeRTOS_Kernel_import.cmake)
+include(cmake/CompilerWarnings.cmake)
+include(cmake/BuildVersion.cmake)
 
-add_executable(pico2w_elrs_reader
-    src/main.c
-    src/crsf.c
+if(NOT PICO_PLATFORM STREQUAL "rp2350-arm-s")
+    message(FATAL_ERROR "GASB ONE requires RP2350 Arm secure platform; got '${PICO_PLATFORM}'")
+endif()
+
+gasb_generate_build_info("${CMAKE_CURRENT_BINARY_DIR}/generated/gasb/build_info.hpp")
+
+set(GASB_PROJECT_SOURCES
+    src/main.cpp
+    src/app/Application.cpp
+    src/app/BuildInfo.cpp
 )
 
-target_include_directories(pico2w_elrs_reader PRIVATE
-    ${CMAKE_CURRENT_LIST_DIR}/src
+add_executable(gasb_one ${GASB_PROJECT_SOURCES})
+
+target_include_directories(gasb_one PRIVATE
+    "${CMAKE_CURRENT_LIST_DIR}/include"
+    "${CMAKE_CURRENT_LIST_DIR}/config"
+    "${CMAKE_CURRENT_BINARY_DIR}/generated"
 )
 
-target_link_libraries(pico2w_elrs_reader PRIVATE
+gasb_apply_project_source_warnings(${GASB_PROJECT_SOURCES})
+
+target_link_libraries(gasb_one PRIVATE
     pico_stdlib
-    hardware_irq
-    hardware_uart
+    FreeRTOS-Kernel-Static
 )
 
-# Keep strict diagnostics on project code without applying them to SDK sources.
-set_source_files_properties(
-    src/main.c
-    src/crsf.c
-    PROPERTIES COMPILE_OPTIONS "-Wall;-Wextra;-Wpedantic"
+target_compile_definitions(gasb_one PRIVATE
+    PICO_STDIO_USB_CONNECT_WAIT_TIMEOUT_MS=2000
+    PICO_STDIO_USB_ENABLE_RESET_VIA_BAUD_RATE=1
 )
 
-# Debug Probe serial: UART0 TX=GP0 and RX=GP1 at 115200 baud.
-pico_enable_stdio_uart(pico2w_elrs_reader 1)
-# USB stdio also exposes the SDK reset interface used by `picotool -f`, while
-# UART0 remains available for the Debug Probe serial connection.
-pico_enable_stdio_usb(pico2w_elrs_reader 1)
-
-pico_add_extra_outputs(pico2w_elrs_reader)
-
-# ---------------------------------------------------------------------------
-# Flashing
-#
-# Two transports are supported, because they need different cables:
-#   * picotool over the Pico's own Micro-USB port; and
-#   * OpenOCD over a Raspberry Pi Debug Probe wired to the SWD header.
-# ---------------------------------------------------------------------------
-
-# The Pico VS Code extension installs OpenOCD under ~/.pico-sdk/openocd/<ver>,
-# which is not on PATH, so search there as well as the usual locations. The
-# environment variables are normalized first because a Windows USERPROFILE
-# contains backslashes, which file(GLOB) would treat as escapes.
-set(_openocd_hint_dirs "")
-foreach (_home_var USERPROFILE HOME)
-    if (DEFINED ENV{${_home_var}})
-        file(TO_CMAKE_PATH "$ENV{${_home_var}}" _home_dir)
-        file(GLOB _home_openocd_dirs "${_home_dir}/.pico-sdk/openocd/*")
-        list(APPEND _openocd_hint_dirs ${_home_openocd_dirs})
-    endif ()
-endforeach ()
-
-# NO_CMAKE_FIND_ROOT_PATH matters here: the Pico SDK toolchain file is a
-# cross-compiling one, so without it these host tools are searched for inside
-# the Arm sysroot and never found.
-find_program(OPENOCD_EXECUTABLE
-    NAMES openocd
-    HINTS ${_openocd_hint_dirs}
-    PATH_SUFFIXES bin
+get_filename_component(_gasb_toolchain_bin "${CMAKE_C_COMPILER}" DIRECTORY)
+find_program(GASB_SIZE_EXECUTABLE
+    NAMES arm-none-eabi-size arm-none-eabi-size.exe
+    HINTS "${_gasb_toolchain_bin}"
     NO_CMAKE_FIND_ROOT_PATH
-    DOC "OpenOCD executable used to flash and debug over the SWD Debug Probe"
+    REQUIRED
 )
 
-if (OPENOCD_EXECUTABLE)
-    get_filename_component(_openocd_bin_dir "${OPENOCD_EXECUTABLE}" DIRECTORY)
-    find_path(OPENOCD_SCRIPTS_DIR
-        NAMES target/rp2350.cfg
-        HINTS "${_openocd_bin_dir}" "${_openocd_bin_dir}/.."
-        PATH_SUFFIXES scripts share/openocd/scripts openocd/scripts
-        NO_CMAKE_FIND_ROOT_PATH
-        DOC "OpenOCD scripts directory containing target/rp2350.cfg"
+pico_enable_stdio_uart(gasb_one 0)
+pico_enable_stdio_usb(gasb_one 1)
+pico_set_program_name(gasb_one "GASB ONE")
+pico_set_program_version(gasb_one "${PROJECT_VERSION}")
+pico_add_extra_outputs(gasb_one)
+
+add_custom_command(TARGET gasb_one POST_BUILD
+    COMMAND "${CMAKE_COMMAND}"
+        "-DSIZE_TOOL=${GASB_SIZE_EXECUTABLE}"
+        "-DELF_FILE=$<TARGET_FILE:gasb_one>"
+        "-DOUTPUT_FILE=${CMAKE_CURRENT_BINARY_DIR}/gasb_one.size.txt"
+        -P "${CMAKE_CURRENT_LIST_DIR}/cmake/WriteSizeReport.cmake"
+    BYPRODUCTS "${CMAKE_CURRENT_BINARY_DIR}/gasb_one.size.txt"
+    COMMENT "Writing firmware size report"
+    VERBATIM
+)
+
+add_custom_target(size
+    COMMAND "${CMAKE_COMMAND}" -E cat "${CMAKE_CURRENT_BINARY_DIR}/gasb_one.size.txt"
+    DEPENDS gasb_one
+    USES_TERMINAL
+)
+
+add_custom_target(check-no-arduino
+    COMMAND "${CMAKE_COMMAND}"
+        "-DGASB_SOURCE_DIR=${CMAKE_CURRENT_LIST_DIR}"
+        -P "${CMAKE_CURRENT_LIST_DIR}/cmake/CheckNoArduino.cmake"
+    VERBATIM
+)
+
+set(GASB_OPENOCD_INTERFACE_CFG "interface/cmsis-dap.cfg" CACHE STRING "OpenOCD probe interface")
+set(GASB_OPENOCD_TARGET_CFG "target/rp2350.cfg" CACHE STRING "OpenOCD RP2350 target")
+set(GASB_OPENOCD_ADAPTER_SPEED "5000" CACHE STRING "SWD speed in kHz")
+set(GASB_DEBUG_PROBE_SERIAL "" CACHE STRING "Optional Debug Probe serial number")
+
+set(_gasb_openocd_hints "")
+foreach(_env_name PICO_OPENOCD_PATH OPENOCD_PATH)
+    if(DEFINED ENV{${_env_name}})
+        file(TO_CMAKE_PATH "$ENV{${_env_name}}" _gasb_openocd_hint)
+        list(APPEND _gasb_openocd_hints "${_gasb_openocd_hint}")
+    endif()
+endforeach()
+find_program(GASB_OPENOCD_EXECUTABLE NAMES openocd openocd.exe
+    HINTS ${_gasb_openocd_hints} PATH_SUFFIXES bin NO_CMAKE_FIND_ROOT_PATH)
+find_path(GASB_OPENOCD_SCRIPTS_DIR NAMES target/rp2350.cfg
+    HINTS ${_gasb_openocd_hints} PATH_SUFFIXES scripts share/openocd/scripts
+    NO_CMAKE_FIND_ROOT_PATH)
+
+if(TARGET picotool)
+    set(_gasb_picotool "$<TARGET_FILE:picotool>")
+else()
+    find_program(_gasb_picotool NAMES picotool picotool.exe NO_CMAKE_FIND_ROOT_PATH)
+endif()
+
+set(_gasb_flash_command
+    "${CMAKE_COMMAND}"
+    "-DPICOTOOL_EXECUTABLE=${_gasb_picotool}"
+    "-DUF2_FILE=$<TARGET_FILE_DIR:gasb_one>/gasb_one.uf2"
+    "-DELF_FILE=$<TARGET_FILE:gasb_one>"
+    "-DOPENOCD_EXECUTABLE=${GASB_OPENOCD_EXECUTABLE}"
+    "-DOPENOCD_SCRIPTS_DIR=${GASB_OPENOCD_SCRIPTS_DIR}"
+    "-DOPENOCD_INTERFACE_CFG=${GASB_OPENOCD_INTERFACE_CFG}"
+    "-DOPENOCD_TARGET_CFG=${GASB_OPENOCD_TARGET_CFG}"
+    "-DOPENOCD_ADAPTER_SPEED=${GASB_OPENOCD_ADAPTER_SPEED}"
+    "-DDEBUG_PROBE_SERIAL=${GASB_DEBUG_PROBE_SERIAL}"
+)
+
+foreach(_method auto usb swd)
+    if(_method STREQUAL "auto")
+        set(_target flash)
+    else()
+        set(_target "flash-${_method}")
+    endif()
+    add_custom_target(${_target}
+        COMMAND ${_gasb_flash_command}
+            "-DFLASH_METHOD=${_method}"
+            -P "${CMAKE_CURRENT_LIST_DIR}/cmake/flash.cmake"
+        DEPENDS gasb_one
+        USES_TERMINAL
+        VERBATIM
     )
-endif ()
-
-set(OPENOCD_INTERFACE_CFG "interface/cmsis-dap.cfg" CACHE STRING
-    "OpenOCD interface config; the Raspberry Pi Debug Probe is CMSIS-DAP")
-set(OPENOCD_TARGET_CFG "target/rp2350.cfg" CACHE STRING
-    "OpenOCD target config for the Pico 2 W's RP2350")
-set(OPENOCD_ADAPTER_SPEED "5000" CACHE STRING
-    "SWD clock in kHz; lower this if long jumper wires cause SWD errors")
-
-if (OPENOCD_EXECUTABLE AND OPENOCD_SCRIPTS_DIR)
-    message(STATUS "OpenOCD SWD flashing available: ${OPENOCD_EXECUTABLE}")
-else ()
-    message(STATUS "OpenOCD not found; only native-USB (picotool) flashing is available")
-endif ()
-
-# Shared invocation for every flash target. FLASH_METHOD is appended per target.
-set(_flash_command
-    ${CMAKE_COMMAND}
-    "-DPICOTOOL_EXECUTABLE=$<TARGET_FILE:picotool>"
-    "-DUF2_FILE=$<TARGET_FILE_DIR:pico2w_elrs_reader>/pico2w_elrs_reader.uf2"
-    "-DELF_FILE=$<TARGET_FILE:pico2w_elrs_reader>"
-    "-DOPENOCD_EXECUTABLE=${OPENOCD_EXECUTABLE}"
-    "-DOPENOCD_SCRIPTS_DIR=${OPENOCD_SCRIPTS_DIR}"
-    "-DOPENOCD_INTERFACE_CFG=${OPENOCD_INTERFACE_CFG}"
-    "-DOPENOCD_TARGET_CFG=${OPENOCD_TARGET_CFG}"
-    "-DOPENOCD_ADAPTER_SPEED=${OPENOCD_ADAPTER_SPEED}"
-)
-set(_flash_script "${CMAKE_CURRENT_LIST_DIR}/cmake/flash.cmake")
-
-# `flash` rebuilds the firmware, then flashes over whichever cable is present:
-# native USB first, falling back to the SWD Debug Probe.
-add_custom_target(flash
-    COMMAND ${_flash_command} "-DFLASH_METHOD=auto" -P "${_flash_script}"
-    DEPENDS pico2w_elrs_reader
-    COMMENT "Flashing Pico 2 W (native USB, falling back to SWD)"
-    USES_TERMINAL
-    VERBATIM
-)
-
-# `flash-usb` asks picotool to enter BOOTSEL, program and verify the UF2, and
-# execute it. This uses the Pico's native USB connection only.
-add_custom_target(flash-usb
-    COMMAND ${_flash_command} "-DFLASH_METHOD=usb" -P "${_flash_script}"
-    DEPENDS pico2w_elrs_reader
-    COMMENT "Flashing Pico 2 W with picotool over native USB"
-    USES_TERMINAL
-    VERBATIM
-)
-
-# `flash-swd` programs, verifies, and resets through the Debug Probe. It needs
-# no BOOTSEL and no native USB cable, but the Pico must be powered separately.
-add_custom_target(flash-swd
-    COMMAND ${_flash_command} "-DFLASH_METHOD=swd" -P "${_flash_script}"
-    DEPENDS pico2w_elrs_reader
-    COMMENT "Flashing Pico 2 W with OpenOCD over the SWD Debug Probe"
-    USES_TERMINAL
-    VERBATIM
-)
+endforeach()

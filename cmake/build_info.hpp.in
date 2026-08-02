@@ -1,0 +1,18 @@
+#ifndef GASB_GENERATED_BUILD_INFO_HPP
+#define GASB_GENERATED_BUILD_INFO_HPP
+
+namespace gasb::generated {
+
+inline constexpr char kFirmwareVersion[] = "@GASB_FIRMWARE_VERSION@";
+inline constexpr char kGitCommit[] = "@GASB_GIT_COMMIT@";
+inline constexpr char kGitState[] = "@GASB_GIT_DIRTY@";
+inline constexpr char kBuildTimestampUtc[] = "@GASB_BUILD_TIMESTAMP_UTC@";
+inline constexpr char kBuildType[] = "@GASB_BUILD_TYPE@";
+inline constexpr char kBoardTarget[] = "@GASB_BOARD_TARGET@";
+inline constexpr char kPlatformTarget[] = "@GASB_PLATFORM_TARGET@";
+inline constexpr char kPicoSdkVersion[] = "@GASB_PICO_SDK_VERSION@";
+inline constexpr char kFreeRtosCommit[] = "@GASB_FREERTOS_COMMIT@";
+
+}  // namespace gasb::generated
+
+#endif

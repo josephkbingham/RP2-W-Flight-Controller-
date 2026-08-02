@@ -67,13 +67,19 @@ function(_flash_via_swd _result_var)
         message(FATAL_ERROR "Firmware ELF not found: ${ELF_FILE}")
     endif ()
 
-    _flash_run_step("Flashing ${ELF_FILE} over SWD (OpenOCD via Debug Probe)" _result
-        "${OPENOCD_EXECUTABLE}"
+    set(_openocd_args
         -s "${OPENOCD_SCRIPTS_DIR}"
         -f "${OPENOCD_INTERFACE_CFG}"
         -f "${OPENOCD_TARGET_CFG}"
         -c "adapter speed ${OPENOCD_ADAPTER_SPEED}"
-        -c "program \"${ELF_FILE}\" verify reset exit"
+    )
+    if (DEFINED DEBUG_PROBE_SERIAL AND NOT DEBUG_PROBE_SERIAL STREQUAL "")
+        list(APPEND _openocd_args -c "adapter serial ${DEBUG_PROBE_SERIAL}")
+    endif ()
+    list(APPEND _openocd_args -c "program \"${ELF_FILE}\" verify reset exit")
+
+    _flash_run_step("Flashing ${ELF_FILE} over SWD (OpenOCD via Debug Probe)" _result
+        "${OPENOCD_EXECUTABLE}" ${_openocd_args}
     )
     set(${_result_var} "${_result}" PARENT_SCOPE)
 endfunction()

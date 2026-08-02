@@ -1,22 +1,24 @@
 {
   "version": 3,
+  "cmakeMinimumRequired": {
+    "major": 3,
+    "minor": 22,
+    "patch": 0
+  },
   "configurePresets": [
     {
-      "name": "pico2w-base",
+      "name": "firmware-base",
       "hidden": true,
       "generator": "Ninja",
       "cacheVariables": {
-        "CMAKE_MAKE_PROGRAM": "$env{USERPROFILE}/AppData/Local/Microsoft/WinGet/Links/ninja.exe",
-        "PICO_BOARD": "pico2_w",
-        "PICO_SDK_PATH": "$env{USERPROFILE}/pico/pico-sdk",
-        "PICO_TOOLCHAIN_PATH": "C:/Program Files (x86)/GNU Arm Embedded Toolchain/10 2021.10/bin",
-        "picotool_DIR": "$env{USERPROFILE}/.pico-sdk/picotool/2.2.0-a4/picotool"
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "PICO_BOARD": "pico2_w"
       }
     },
     {
       "name": "debug",
-      "displayName": "Pico 2 W Debug",
-      "inherits": "pico2w-base",
+      "displayName": "GASB ONE Debug",
+      "inherits": "firmware-base",
       "binaryDir": "${sourceDir}/build/debug",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Debug"
@@ -24,34 +26,69 @@
     },
     {
       "name": "release",
-      "displayName": "Pico 2 W Release",
-      "inherits": "pico2w-base",
+      "displayName": "GASB ONE Release",
+      "inherits": "firmware-base",
       "binaryDir": "${sourceDir}/build/release",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "Release"
+      }
+    },
+    {
+      "name": "size",
+      "displayName": "GASB ONE Size Optimized",
+      "inherits": "firmware-base",
+      "binaryDir": "${sourceDir}/build/size",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "MinSizeRel"
+      }
+    },
+    {
+      "name": "hardware-debug",
+      "displayName": "GASB ONE Hardware Debug",
+      "inherits": "debug",
+      "binaryDir": "${sourceDir}/build/hardware-debug",
+      "cacheVariables": {
+        "GASB_ENABLE_DEBUG_INSTRUMENTATION": "ON"
+      }
+    },
+    {
+      "name": "logging-instrumented",
+      "displayName": "GASB ONE Logging Instrumented",
+      "inherits": "debug",
+      "binaryDir": "${sourceDir}/build/logging",
+      "cacheVariables": {
+        "GASB_ENABLE_LOGGING_INSTRUMENTATION": "ON"
+      }
+    },
+    {
+      "name": "native-test",
+      "displayName": "GASB ONE Native Tests",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/build/test",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug",
+        "CMAKE_EXPORT_COMPILE_COMMANDS": "ON",
+        "GASB_NATIVE_BUILD": "ON",
+        "GASB_ENABLE_SANITIZERS": "ON"
       }
     }
   ],
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug" },
     { "name": "release", "configurePreset": "release" },
+    { "name": "size", "configurePreset": "size" },
+    { "name": "hardware-debug", "configurePreset": "hardware-debug" },
+    { "name": "logging-instrumented", "configurePreset": "logging-instrumented" },
+    { "name": "native-test", "configurePreset": "native-test" },
+    { "name": "flash", "configurePreset": "debug", "targets": ["flash"] },
+    { "name": "flash-usb", "configurePreset": "debug", "targets": ["flash-usb"] },
+    { "name": "flash-swd", "configurePreset": "debug", "targets": ["flash-swd"] }
+  ],
+  "testPresets": [
     {
-      "name": "flash",
-      "displayName": "Build and flash Pico 2 W (auto: USB, then SWD)",
-      "configurePreset": "debug",
-      "targets": ["flash"]
-    },
-    {
-      "name": "flash-usb",
-      "displayName": "Build and flash Pico 2 W (picotool, native USB)",
-      "configurePreset": "debug",
-      "targets": ["flash-usb"]
-    },
-    {
-      "name": "flash-swd",
-      "displayName": "Build and flash Pico 2 W (OpenOCD, Debug Probe SWD)",
-      "configurePreset": "debug",
-      "targets": ["flash-swd"]
+      "name": "native-test",
+      "configurePreset": "native-test",
+      "output": { "outputOnFailure": true }
     }
   ]
 }

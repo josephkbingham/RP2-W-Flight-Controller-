@@ -1,9 +1,11 @@
 build/
 .cache/
+CMakeUserPresets.json
+.venv/
+artifacts/
 .vscode/.cortex-debug.peripherals.state.json
 *.uf2
 *.elf
 *.bin
 *.hex
 *.map
-

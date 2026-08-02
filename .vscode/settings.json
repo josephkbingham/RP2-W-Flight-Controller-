@@ -1,5 +1,9 @@
 {
-  "cmake.cmakePath": "C:/Program Files/CMake/bin/cmake.exe",
   "cmake.configureOnOpen": false,
-  "cmake.useCMakePresets": "always"
+  "cmake.useCMakePresets": "always",
+  "cmake.copyCompileCommands": "${workspaceFolder}/build/compile_commands.json",
+  "C_Cpp.default.compileCommands": "${workspaceFolder}/build/debug/compile_commands.json",
+  "files.associations": {
+    "FreeRTOSConfig.h": "c"
+  }
 }

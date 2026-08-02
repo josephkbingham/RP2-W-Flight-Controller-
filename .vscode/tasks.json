@@ -2,46 +2,128 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Pico 2 W: Build and flash (auto)",
+      "label": "GASB: Configure Debug",
       "type": "process",
-      "command": "C:/Program Files/CMake/bin/cmake.exe",
-      "args": ["--build", "--preset", "flash"],
+      "command": "cmake",
+      "args": ["--preset", "debug"],
       "options": { "cwd": "${workspaceFolder}" },
-      "problemMatcher": ["$gcc"],
-      "group": { "kind": "build", "isDefault": true },
-      "presentation": {
-        "reveal": "always",
-        "panel": "dedicated",
-        "clear": true
-      }
+      "problemMatcher": ["$gcc"]
     },
     {
-      "label": "Pico 2 W: Build and flash (Debug Probe SWD)",
+      "label": "GASB: Configure Release",
       "type": "process",
-      "command": "C:/Program Files/CMake/bin/cmake.exe",
-      "args": ["--build", "--preset", "flash-swd"],
+      "command": "cmake",
+      "args": ["--preset", "release"],
       "options": { "cwd": "${workspaceFolder}" },
-      "problemMatcher": ["$gcc"],
-      "group": "build",
-      "presentation": {
-        "reveal": "always",
-        "panel": "dedicated",
-        "clear": true
-      }
+      "problemMatcher": ["$gcc"]
     },
     {
-      "label": "Pico 2 W: Build and flash (picotool, native USB)",
+      "label": "GASB: Build Debug",
       "type": "process",
-      "command": "C:/Program Files/CMake/bin/cmake.exe",
+      "command": "cmake",
+      "args": ["--build", "--preset", "debug"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": "GASB: Configure Debug",
+      "problemMatcher": ["$gcc"],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "GASB: Build Release",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "--preset", "release"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": "GASB: Configure Release",
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "GASB: Clean",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "--preset", "debug", "--target", "clean"],
+      "options": { "cwd": "${workspaceFolder}" }
+    },
+    {
+      "label": "GASB: Flash UF2",
+      "type": "process",
+      "command": "cmake",
+      "args": ["-E", "echo", "Build Debug, then copy build/debug/gasb_one.uf2 to the RPI-RP2 BOOTSEL volume."],
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": "GASB: Build Debug"
+    },
+    {
+      "label": "GASB: Flash with Picotool",
+      "type": "process",
+      "command": "cmake",
       "args": ["--build", "--preset", "flash-usb"],
       "options": { "cwd": "${workspaceFolder}" },
-      "problemMatcher": ["$gcc"],
-      "group": "build",
-      "presentation": {
-        "reveal": "always",
-        "panel": "dedicated",
-        "clear": true
-      }
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "GASB: Flash with Debug Probe",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "--preset", "flash-swd"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "GASB: Serial Monitor",
+      "type": "process",
+      "command": "python",
+      "args": ["-m", "serial.tools.miniterm", "${input:serialPort}", "115200"],
+      "problemMatcher": []
+    },
+    {
+      "label": "GASB: Run Native Tests",
+      "type": "process",
+      "command": "ctest",
+      "args": ["--preset", "native-test"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOrder": "sequence",
+      "dependsOn": ["GASB: Configure Native Tests", "GASB: Build Native Tests"],
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "GASB: Configure Native Tests",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--preset", "native-test"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "GASB: Build Native Tests",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "--preset", "native-test"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$gcc"]
+    },
+    {
+      "label": "GASB: Run Static Analysis",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "--preset", "native-test", "--target", "check-no-arduino"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "dependsOn": "GASB: Configure Native Tests",
+      "problemMatcher": []
+    },
+    {
+      "label": "GASB: Show Firmware Size",
+      "type": "process",
+      "command": "cmake",
+      "args": ["--build", "--preset", "debug", "--target", "size"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    }
+  ],
+  "inputs": [
+    {
+      "id": "serialPort",
+      "type": "promptString",
+      "description": "Pico 2 W native USB CDC port (for example COM7)",
+      "default": "COM7"
     }
   ]
 }
