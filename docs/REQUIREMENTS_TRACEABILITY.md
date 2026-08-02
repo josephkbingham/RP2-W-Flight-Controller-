@@ -1,6 +1,6 @@
 # GASB ONE Requirements Traceability
 
-Status: Phase 0 baseline. “Master” refers to `GASB_ONE_Stepwise_Codegen_Plan.md`; “Guide” refers to the Rev3 DOCX; “Toolchain” refers to `docs/TOOLCHAIN.txt`.
+Status: Phase 1 candidate `4364805badf3`; owner hardware verification pending. “Master” refers to `GASB_ONE_Stepwise_Codegen_Plan.md`; “Guide” refers to the Rev3 DOCX; “Toolchain” refers to `docs/TOOLCHAIN.txt`.
 
 ## Source and correction ledger
 
@@ -12,13 +12,13 @@ Status: Phase 0 baseline. “Master” refers to `GASB_ONE_Stepwise_Codegen_Plan
 | HW-01 | Exact GP0–GP29 assignments, GP3 empty, wireless pins reserved | Guide §5; Master §3.1 | 2 | Compile-time validation and board review |
 | HW-02 | Separate electronics/servo bucks, star ground, independent returns, ESC BEC disconnected | Guide §§3–7 | 13,18,19 | Wiring inspection and power transient tests |
 | HW-03 | Battery divider R1 10 kΩ/R2 2.2 kΩ/C8 100 nF on GP28/ADC2 | Guide §7.1; Master §3.2 | 2,6 | Board constants and multimeter workflow |
-| HW-04 | Dedicated SWD plus USB CDC; no debug UART consumption | Master §3.4 | 1 | OpenOCD/GDB and USB banner/CLI tests |
+| HW-04 | Dedicated SWD plus USB CDC; no debug UART consumption | Master §3.4 | 1 | UART stdio disabled in candidate; OpenOCD/GDB and USB banner owner tests pending |
 | HW-05 | Props/motor disconnected until named stages | Guide §10; Master phases 13/18 | All hardware phases | Phase safety checklist |
-| SW-01 | Native Pico SDK C++17; no Arduino/madflight runtime | Toolchain; Master §2 | 1 onward | Build graph and prohibited-symbol scan |
-| SW-02 | Exact pinned dependencies and manifest | Toolchain; Master §2.10 | 1,15 | Git submodule hashes and manifest |
-| SW-03 | No exceptions/RTTI; explicit results and SI-unit names | Toolchain; Master §2.8/13 | 1 onward | Compiler flags, API review, tests |
-| SW-04 | Static allocation preferred; none in flight loop/after arm | Toolchain static-allocation rules | 1 onward | Heap instrumentation and arm allocation test |
-| RT-01 | FreeRTOS SMP owns both cores with documented affinity API | Toolchain RTOS/core rules | 1 | Core IDs, affinity and stress tests |
+| SW-01 | Native Pico SDK C++17; no Arduino/madflight runtime | Toolchain; Master §2 | 1 onward | Candidate builds as C++17; native prohibited-symbol scan passes |
+| SW-02 | Exact pinned dependencies and manifest | Toolchain; Master §2.10 | 1,15 | Candidate gitlinks and recursive manifest verified |
+| SW-03 | No exceptions/RTTI; explicit results and SI-unit names | Toolchain; Master §2.8/13 | 1 onward | Project flags include `-fno-exceptions -fno-rtti`; contract tests pass |
+| SW-04 | Static allocation preferred; none in flight loop/after arm | Toolchain static-allocation rules | 1 onward | Phase 1 tasks/stacks/TCBs static; later heap/arm tests pending |
+| RT-01 | FreeRTOS SMP owns both cores with documented affinity API | Toolchain RTOS/core rules | 1 | Static affinity tasks compile/link; owner core-ID runtime test pending |
 | RT-02 | Core 1 deterministic flight domain; Core 0 services | Master §2.4; Toolchain core allocation | 1 onward | Task table/runtime stats |
 | RT-03 | IMU DRDY-driven 1 kHz flight loop, not RTOS tick | Master §2.5 | 10 | IRQ/sample counts and timing report |
 | RT-04 | Bounded queues/rings, counters, timestamps, sequences, validity, age checks | Master §2.6; Toolchain IPC | 1 onward | Unit/load/stale/overflow tests |

@@ -30,3 +30,44 @@ This is the append-only human verification record. A phase pass is valid only wh
 - [x] Parameter defaults and measured-later items accepted
 - [x] Risk register and verification ownership accepted
 - [x] Phase order and exact Phase 1 scope accepted
+
+## 2026-08-02 — Phase 1 firmware candidate
+
+- Firmware candidate: `4364805badf3`
+- Candidate build stamp: `4364805badf3 (clean)`
+- Target: `pico2_w`, `rp2350-arm-s`, Arm Cortex-M33
+- Windows toolchain: CMake 4.2.3, Ninja 1.13.2, Arm GNU 10.3.1
+- Pinned Pico SDK: 2.2.0, `a1438dff1d38bd9c65dbd693f0e5db4b9ae91779`
+- Pinned FreeRTOS-Kernel: `4269c69a16f924c11adeedbb31591f6fad9f41b2`
+- Pinned Catch2: 3.9.1, `644821ce28cb25d7992a4d0375b1d83214392592`
+- Debug Windows configure/build: passed, zero project warnings
+- Debug memory: text 55,996 B; data 0 B; BSS 15,284 B; text+data 55,996 B
+- Release Windows configure/build: passed, zero project warnings
+- Release memory: text 46,984 B; data 0 B; BSS 15,284 B; text+data 46,984 B
+- Outputs present in both build directories: ELF, UF2, BIN, HEX, disassembly, linker map, and size report
+- WSL native CTest with AddressSanitizer/UndefinedBehaviorSanitizer: 3/3 passed
+- Prohibited Arduino dependency/symbol scan: passed
+- Hardware connected by implementation agent: none
+- Firmware flashed by implementation agent: none
+- Known limitations: Phase 1 provides only USB build diagnostics and two static SMP heartbeat tasks; all I/O, sensors, state/safety services, CLI, networking, and actuators remain unimplemented
+- Phase status: **CANDIDATE — AWAITING OWNER HARDWARE VERIFICATION**
+
+### Automated acceptance
+
+- [x] Recursive dependency pins match `docs/DEPENDENCIES.md`
+- [x] Debug and Release configure/build pass for `pico2_w` / `rp2350-arm-s`
+- [x] Required firmware artifacts and size reports are generated
+- [x] Native tests and prohibited-Arduino scan pass
+- [x] Firmware banner embeds the exact clean candidate commit and dependency/build metadata
+- [x] UART stdio is disabled; application GPIO and actuator initialization is absent
+
+### Owner hardware acceptance
+
+- [ ] UF2 BOOTSEL/native-USB flash succeeds
+- [ ] OpenOCD SWD program/verify/reset succeeds
+- [ ] GDB stops at `main` and resumes if a Debug Probe is available
+- [ ] USB CDC banner fields match this candidate
+- [ ] Heartbeat reports Core 0 actual 0 and Core 1 actual 1 repeatedly
+- [ ] Both reported stack high-water values remain nonzero and stable
+- [ ] Only the Pico 2 W, native USB, and optional SWD probe were connected; all external modules, actuator power, motor, and propeller remained disconnected
+- [ ] Anomalies and measured stack values are reported for this log
