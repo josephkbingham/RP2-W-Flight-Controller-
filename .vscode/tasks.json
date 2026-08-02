@@ -1,0 +1,47 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Pico 2 W: Build and flash (auto)",
+      "type": "process",
+      "command": "C:/Program Files/CMake/bin/cmake.exe",
+      "args": ["--build", "--preset", "flash"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$gcc"],
+      "group": { "kind": "build", "isDefault": true },
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "Pico 2 W: Build and flash (Debug Probe SWD)",
+      "type": "process",
+      "command": "C:/Program Files/CMake/bin/cmake.exe",
+      "args": ["--build", "--preset", "flash-swd"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$gcc"],
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    },
+    {
+      "label": "Pico 2 W: Build and flash (picotool, native USB)",
+      "type": "process",
+      "command": "C:/Program Files/CMake/bin/cmake.exe",
+      "args": ["--build", "--preset", "flash-usb"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": ["$gcc"],
+      "group": "build",
+      "presentation": {
+        "reveal": "always",
+        "panel": "dedicated",
+        "clear": true
+      }
+    }
+  ]
+}

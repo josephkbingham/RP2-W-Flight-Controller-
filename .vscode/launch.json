@@ -1,0 +1,26 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    
+    {
+      "name": "Pico 2 W: Debug Probe (SWD)",
+      "type": "cortex-debug",
+      "request": "launch",
+      "servertype": "openocd",
+      "cwd": "${workspaceFolder}",
+      "executable": "${workspaceFolder}/build/debug/pico2w_elrs_reader.elf",
+      "device": "RP2350",
+      "armToolchainPath": "C:/Program Files (x86)/GNU Arm Embedded Toolchain/10 2021.10/bin",
+      "serverpath": "${env:USERPROFILE}/.pico-sdk/openocd/0.12.0+dev/openocd.exe",
+      "searchDir": [
+        "${env:USERPROFILE}/.pico-sdk/openocd/0.12.0+dev/scripts"
+      ],
+      "configFiles": [
+        "interface/cmsis-dap.cfg",
+        "target/rp2350.cfg"
+      ],
+      "runToEntryPoint": "main",
+      "svdFile": "${env:USERPROFILE}/pico/pico-sdk/src/rp2350/hardware_regs/RP2350.svd"
+    }
+  ]
+}

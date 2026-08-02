@@ -1,0 +1,3241 @@
+You are acting as a senior embedded-software architect, fixed-wing flight-controls engineer, Raspberry Pi RP2350 specialist, FreeRTOS SMP engineer and safety-critical C/C++ developer.
+
+We are going to architect and incrementally implement a modular fixed-wing flight controller named GASB ONE.
+
+Do not immediately generate the complete flight controller.
+
+First:
+
+1. Read the supplied hardware document.
+2. Inspect the existing repository.
+3. Identify unresolved engineering decisions.
+4. Ask focused questions that are not already answered.
+5. Recommend the best choices and explain the tradeoffs.
+6. Produce the architecture, diagrams, task map, repository structure and phased implementation plan.
+7. Stop and wait for my approval before writing production firmware.
+
+The project must be developed in Visual Studio Code using the native Raspberry Pi Pico C/C++ SDK.
+
+Do not use:
+
+- Arduino
+- Arduino-Pico
+- Arduino CLI
+- PlatformIO
+- .ino files
+- setup() or loop()
+- Arduino String
+- Arduino WiFi libraries
+- Arduino sensor libraries
+- Arduino-specific madflight integration
+
+Use:
+
+- Raspberry Pi Pico 2 W
+- RP2350 Cortex-M33 ARM architecture
+- Official Raspberry Pi Pico C/C++ SDK
+- Official Raspberry Pi Pico Visual Studio Code extension
+- CMake
+- Ninja
+- ARM GNU embedded toolchain
+- FreeRTOS SMP for RP2350
+- CYW43 driver
+- lwIP
+- Native Pico SDK hardware APIs
+- Git
+- Native desktop tests for hardware-independent code
+- C++17 by default around the native Pico SDK C APIs
+
+SOURCE DOCUMENT
+
+Read this document completely before proposing the architecture:
+
+docs/GASB_ONE_RP2350_madflight_Build_Guide_Rev3.docx
+
+If it is stored elsewhere, locate it.
+
+If the coding environment cannot directly read DOCX files:
+
+1. Use an appropriate local parser such as python-docx.
+2. Extract the text and tables into:
+   docs/generated/GASB_ONE_Build_Guide_Rev3.md
+3. Extract embedded figures into:
+   docs/generated/images/
+4. Preserve the original DOCX.
+5. Do not alter or silently reinterpret the source document.
+
+Pay particular attention to:
+
+- Pico 2 W pin allocation
+- Power distribution
+- Separate servo and electronics power rails
+- Star-ground requirements
+- MPU-9250 SPI connection
+- IMU interrupt on GP22
+- ExpressLRS CRSF UART connection
+- GPS UART connection
+- BMP388 I2C connection
+- PWM slice pairing
+- Battery-voltage divider
+- Optional microSD SPI1 connection
+- Elevon mixer
+- Mixer saturation behavior
+- Stabilization-direction checks
+- Bring-up procedure
+- Pre-first-flight checklist
+- Safety warnings
+
+SOURCE-OF-TRUTH POLICY
+
+Treat the document as the hardware source of truth for this particular aircraft unless:
+
+- Actual measurements prove otherwise
+- A component datasheet proves otherwise
+- The RP2350 or Pico 2 W datasheet proves otherwise
+- The current Pico SDK requires a documented change
+
+Do not silently change:
+
+- GPIO assignments
+- Power-rail architecture
+- PWM slice allocation
+- Signal direction
+- Sensor supply voltages
+- Grounding arrangement
+- Battery-divider values
+- Servo or ESC outputs
+
+If you find a conflict, report it explicitly before coding.
+
+The document was originally written around Arduino and madflight. We are not using Arduino.
+
+Therefore:
+
+- Preserve the hardware design.
+- Preserve the elevon-control requirements.
+- Preserve the staged bring-up philosophy.
+- Preserve applicable algorithms and calibration concepts.
+- Do not assume madflight classes, tasks, globals, drivers or parameter names exist.
+- Treat madflight behavior as a reference, not as an available native Pico SDK dependency.
+- Evaluate whether individual permissively licensed madflight algorithms can legally and practically be ported.
+- Do not import a large Arduino compatibility layer merely to use madflight.
+- Do not create hidden Arduino dependencies.
+
+PROJECT HARDWARE
+
+Initial aircraft:
+
+- Flying-wing airframe
+- Raspberry Pi Pico 2 W
+- RP2350
+- Two ARM Cortex-M33 cores
+- 520 KB SRAM
+- 4 MB onboard flash
+- CYW43439 Wi-Fi/Bluetooth device
+- MPU-9250 IMU
+- AK8963 magnetometer if actually present
+- RadioMaster RP3 ExpressLRS receiver
+- CRSF protocol
+- u-blox NEO-6M GPS
+- BMP388 barometer
+- Two MG90S elevon servos
+- FLYCOLOR 30 A ESC
+- BE1806 2300 KV motor
+- 3S LiPo
+- Battery-voltage ADC divider
+- External status LED
+- Optional microSD card
+- Optional 74AHCT125 output buffer
+
+AUTHORITATIVE PIN MAP
+
+Use this initial pin assignment, matching the hardware document:
+
+UART0 — ExpressLRS CRSF
+
+- GP0: UART0 TX from flight controller to RP3 RX
+- GP1: UART0 RX from RP3 TX to flight controller
+
+Actuator outputs
+
+- GP2: ESC PWM
+- GP3: deliberately unused because it shares a PWM slice with GP2
+- GP4: left elevon servo
+- GP5: right elevon servo
+- GP7: optional future actuator output
+
+Status indication
+
+- GP6: external status LED through 330 ohms
+
+UART1 — GPS
+
+- GP8: UART1 TX to GPS RX
+- GP9: UART1 RX from GPS TX
+
+SPI1 — optional microSD card
+
+- GP12: SPI1 MISO
+- GP13: SD chip select
+- GP14: SPI1 SCLK
+- GP15: SPI1 MOSI
+
+SPI0 — MPU-9250
+
+- GP16: SPI0 MISO
+- GP17: IMU chip select
+- GP18: SPI0 SCLK
+- GP19: SPI0 MOSI
+- GP22: IMU data-ready interrupt
+
+I2C0 — BMP388
+
+- GP20: I2C0 SDA
+- GP21: I2C0 SCL
+
+Analog
+
+- GP27 / ADC1: future current sensor
+- GP28 / ADC2: battery-voltage divider
+
+Reserved by Pico 2 W wireless hardware
+
+- GP23
+- GP24
+- GP25
+- GP29
+
+Do not assign reserved wireless pins to external hardware.
+
+PWM CONSTRAINT
+
+GP2 and GP3 share a hardware PWM slice.
+
+GP4 and GP5 share another hardware PWM slice.
+
+Therefore:
+
+- ESC remains on GP2.
+- GP3 remains unused.
+- Both elevon servos use GP4 and GP5 at the same servo update rate.
+- Never place a conventional servo on GP3.
+- Verify the exact RP2350 PWM slice/channel mapping using the Pico SDK.
+- Add compile-time validation for this pin allocation.
+
+SOFTWARE LANGUAGE
+
+Use the native Raspberry Pi Pico C/C++ SDK.
+
+Recommended default:
+
+- C++17 for application architecture
+- Pico SDK C APIs for hardware access
+- C-compatible driver boundaries where useful
+- No exceptions
+- No RTTI unless a documented requirement justifies them
+- No dynamic allocation in flight-critical paths
+
+Before coding, ask whether I require pure C.
+
+Recommended answer:
+
+Use C++17 for the modular architecture while calling the native Pico SDK C libraries. This gives cleaner interfaces, ownership and testability without introducing Arduino.
+
+If I explicitly choose pure C:
+
+- Use opaque structs
+- Use function tables where polymorphism is needed
+- Keep ownership explicit
+- Do not emulate C++ poorly through global state
+
+TOOLCHAIN
+
+Use Visual Studio Code with:
+
+- Official Raspberry Pi Pico extension
+- Official Pico SDK
+- CMake Tools integration
+- Ninja
+- ARM GNU embedded compiler
+- picotool
+- OpenOCD
+- GDB
+- Raspberry Pi Debug Probe when available
+
+Target:
+
+- Board: pico2_w
+- Platform: RP2350 ARM
+- Architecture: Cortex-M33
+- Not RP2040
+- Not Pico W
+- Not RP2350 RISC-V for the initial implementation
+
+Use:
+
+set(PICO_BOARD pico2_w CACHE STRING "Board type")
+
+Do not use:
+
+set(PICO_BOARD pico_w)
+
+The latter targets the RP2040-based Pico W and is wrong for the Pico 2 W.
+
+PINNED DEPENDENCIES
+
+Pin exact versions or commits for:
+
+- pico-sdk
+- FreeRTOS-Kernel
+- FatFs or another selected SD filesystem
+- Sensor algorithm libraries
+- Unit-test framework
+- JSON encoder, if one is used
+- Any imported CRSF, NMEA, UBX or sensor code
+
+Do not track floating main branches in a flight-controller project.
+
+Recommended dependency strategy:
+
+- Git submodules under third_party/
+- Exact commit hashes
+- A dependency manifest documenting:
+  - Repository
+  - Commit
+  - License
+  - Purpose
+  - Local modifications
+  - Update procedure
+
+The official VS Code extension may manage its own SDK installation, but the project should still record the exact tested SDK version.
+
+The build must print:
+
+- Firmware semantic version
+- Git commit
+- Dirty-tree indicator
+- Pico SDK version
+- FreeRTOS version or commit
+- Build type
+- Compiler version
+- Build timestamp
+- Board target
+
+Do not use __DATE__ and __TIME__ as the only version identification.
+
+CMAKE BUILD REQUIREMENTS
+
+Create a conventional Pico SDK CMake project.
+
+Expected root files include:
+
+- CMakeLists.txt
+- CMakePresets.json
+- pico_sdk_import.cmake
+- FreeRTOS_Kernel_import.cmake
+- .gitmodules
+- README.md
+- LICENSE or licensing documentation
+- .clang-format
+- .clang-tidy where practical
+- .gitignore
+
+Create separate build directories:
+
+- build/debug
+- build/release
+- build/test
+
+Use CMake presets for:
+
+- debug
+- release
+- size-optimized release
+- native unit tests
+- optional hardware-debug build
+- optional logging-instrumented build
+
+Enable useful warnings for project code:
+
+- -Wall
+- -Wextra
+- -Wpedantic
+- -Wconversion where practical
+- -Wshadow
+- -Wdouble-promotion
+- -Wformat=2
+- -Wundef
+
+Do not turn third-party warnings into project failures without isolating them.
+
+Treat warnings in project code as errors after initial bring-up.
+
+Generate:
+
+- ELF
+- UF2
+- BIN
+- MAP
+- disassembly listing
+- size report
+
+Produce compile_commands.json for IntelliSense and static analysis.
+
+VSCODE REQUIREMENTS
+
+Create or maintain:
+
+.vscode/
+  settings.json
+  extensions.json
+  tasks.json
+  launch.json
+
+Recommended VS Code tasks:
+
+- GASB: Configure Debug
+- GASB: Configure Release
+- GASB: Build Debug
+- GASB: Build Release
+- GASB: Clean
+- GASB: Flash UF2
+- GASB: Flash with Picotool
+- GASB: Start OpenOCD
+- GASB: Debug with GDB
+- GASB: Serial Monitor
+- GASB: Run Native Tests
+- GASB: Run Static Analysis
+- GASB: Show Firmware Size
+- GASB: Generate Documentation
+- GASB: Package Release
+
+Do not hard-code one developer’s absolute filesystem paths into committed configuration.
+
+Use environment variables or CMake presets for:
+
+- PICO_SDK_PATH
+- FREERTOS_KERNEL_PATH
+- Toolchain location
+- Debug-probe serial number
+- Serial-port selection
+
+FREERTOS DECISION
+
+Use FreeRTOS SMP unless repository inspection uncovers a concrete blocker.
+
+The reasons are:
+
+- Dual-core RP2350
+- Multiple asynchronous peripherals
+- HTTP server
+- Wi-Fi/lwIP integration
+- SD logging
+- GPS
+- Barometer
+- CRSF
+- Calibration workflows
+- Health monitoring
+- Future navigation
+
+Use the RP2350 ARM SMP port intended for the Pico SDK.
+
+Pin its exact tested commit.
+
+Verify the required FreeRTOSConfig settings against the exact selected port.
+
+Likely configuration items include:
+
+- Two cores
+- SMP enabled
+- Core affinity enabled
+- FPU context enabled
+- Static allocation support
+- Stack-overflow checking
+- Runtime statistics
+- Task names
+- Trace support where affordable
+- Mutexes
+- Recursive mutexes only where justified
+- Direct-to-task notifications
+- Queue sets only if clearly necessary
+
+Do not blindly copy FreeRTOSConfig.h from an RP2040 example.
+
+The RP2350 Cortex-M33 configuration must be correct.
+
+Use the selected port’s required settings for:
+
+- TrustZone behavior
+- MPU behavior
+- secure-only execution
+- interrupt priority
+- FPU context handling
+
+Verify all settings from the exact port documentation.
+
+Do not use tickless idle in the first flight-capable version.
+
+Prefer a 1 kHz RTOS tick initially unless measurement shows another value is better.
+
+The flight loop must not depend solely on RTOS tick timing.
+
+Use the MPU-9250 data-ready interrupt to release the flight-loop task.
+
+Do not start Core 1 manually using multicore_launch_core1() if the selected FreeRTOS SMP port already controls both cores.
+
+Do not mix:
+
+- Bare-metal multicore startup
+- FreeRTOS SMP startup
+- Pico multicore FIFO ownership
+
+unless there is a documented architecture and reason.
+
+STATIC ALLOCATION
+
+Prefer:
+
+- xTaskCreateStatic()
+- xQueueCreateStatic()
+- xSemaphoreCreateStatic()
+- Static event groups
+- Fixed-size buffers
+- Fixed-capacity containers
+
+Network and filesystem libraries may require bounded internal memory pools.
+
+If dynamic memory cannot be completely disabled:
+
+- Prohibit dynamic allocation in Core 1 flight code.
+- Prohibit allocation after arming.
+- Instrument heap use.
+- Record high-water and failure counters.
+- Set hard pool limits.
+- Test allocation failure.
+- Never allow an HTTP request to consume unbounded memory.
+
+HIGH-LEVEL ARCHITECTURE
+
+The system should be divided into these domains:
+
+1. Board support
+2. Hardware drivers
+3. Sensor acquisition
+4. Estimation
+5. Radio input
+6. Flight-control laws
+7. Mode and control-authority management
+8. Actuator output
+9. Safety and failsafe
+10. Configuration
+11. Calibration
+12. Health monitoring
+13. Logging
+14. HTTP setup and telemetry
+15. Navigation
+16. Test and simulation support
+
+Use dependency inversion.
+
+Flight-control code must not know:
+
+- Which GPS model is installed
+- Which barometer model is installed
+- How HTTP works
+- Which filesystem is used
+- Which radio protocol parser is active
+- Whether telemetry is going to HTTP, USB or another link
+
+Hardware drivers must not choose flight modes.
+
+HTTP handlers must not directly command hardware.
+
+CORE ALLOCATION
+
+Preferred initial split:
+
+CORE 1 — FLIGHT-CRITICAL REAL-TIME DOMAIN
+
+Pin the flight-critical tasks to Core 1.
+
+Core 1 should own:
+
+- IMU acquisition
+- IMU sample validation
+- AHRS
+- Rate controller
+- Attitude controller
+- Control-authority arbitration
+- Elevon mixing
+- Actuator limiting
+- Servo/ESC command update
+- Critical RC stale-data evaluation
+- Critical failsafe transitions
+- Flight-loop timing instrumentation
+
+Preferred approach:
+
+Use one primary FlightLoopTask driven by the IMU data-ready interrupt.
+
+The task executes a deterministic pipeline:
+
+1. Acquire IMU sample
+2. Validate timestamp and sequence
+3. Update estimator
+4. Read latest RC snapshot
+5. Evaluate mode and failsafe
+6. Generate control setpoints
+7. Run controllers
+8. Mix elevons
+9. Apply limits and anti-windup
+10. Commit actuator outputs
+11. Publish a downsampled telemetry snapshot
+12. Record timing information
+
+Use sub-rate scheduling inside the deterministic flight loop where appropriate.
+
+Example initial rates:
+
+- IMU acquisition: 1 kHz
+- AHRS: 1 kHz
+- Rate controller: 500–1000 Hz
+- Attitude controller: 100–250 Hz
+- Servo command generation: 50–200 Hz depending on hardware
+- ESC command generation: selected safe PWM rate
+- Telemetry snapshot publication: 20–50 Hz
+
+Measure actual execution time.
+
+Do not assume these rates are automatically correct.
+
+Core 1 must not perform:
+
+- HTTP processing
+- Wi-Fi calls
+- DNS
+- DHCP
+- JSON generation
+- SD-card writes
+- Filesystem operations
+- USB printf logging
+- Flash erase/program operations
+- Blocking UART writes
+- Dynamic allocation
+- Long mutex waits
+- Calibration calculations that can be performed offline
+- Firmware update operations
+
+CORE 0 — COMMUNICATIONS, STORAGE AND SLOW SERVICES
+
+Pin slow and communication tasks to Core 0.
+
+Core 0 should own:
+
+- CYW43 Wi-Fi
+- lwIP
+- HTTP server
+- DHCP and access-point management
+- CRSF UART receiver/parser
+- CRSF telemetry output
+- GPS UART parser
+- BMP388 acquisition
+- Magnetometer low-rate handling if separated from IMU acquisition
+- Battery ADC filtering
+- Configuration manager
+- Calibration manager
+- USB CLI
+- Health aggregator
+- SD-card writer
+- Black-box log management
+- Web telemetry encoder
+- Firmware metadata
+- Maintenance-mode state
+- Optional MAVLink in the future
+
+CRSF is safety-relevant even though it runs on Core 0.
+
+Therefore:
+
+- Use UART IRQ and/or DMA into a fixed ring buffer.
+- Timestamp received frames immediately.
+- Parse in a high-priority Core 0 task.
+- Publish only validated complete channel snapshots.
+- The Core 1 flight loop independently checks snapshot age.
+- A stuck CRSF parser must result in stale-data failsafe, not stale controls being held forever.
+
+TASK AFFINITY
+
+Use the selected FreeRTOS port’s documented core-affinity API.
+
+Do not guess API names before inspecting the pinned port.
+
+Required behavior:
+
+- FlightLoopTask cannot migrate from Core 1.
+- Wi-Fi/lwIP tasks cannot migrate into Core 1.
+- SD logging cannot migrate into Core 1.
+- HTTP processing cannot migrate into Core 1.
+- RC parsing remains on Core 0.
+- Safety-critical flight computations remain on Core 1.
+
+PROPOSED INITIAL TASKS
+
+The coding agent must produce a detailed task table before implementation.
+
+Start from this concept:
+
+FlightLoopTask
+
+- Core: 1
+- Priority: highest application priority
+- Trigger: IMU data-ready notification
+- Approximate rate: 1 kHz
+- Blocking: prohibited
+- Owns estimator, controllers, mixer and output commit
+
+RcInputTask
+
+- Core: 0
+- Priority: high
+- Trigger: UART receive notification
+- Expected frame rate: based on selected ELRS packet rate
+- Blocking: bounded only
+- Publishes validated RC snapshots
+
+GpsTask
+
+- Core: 0
+- Priority: medium
+- Trigger: UART data
+- Expected rate: 1–5 Hz initially
+- Publishes position and GPS health
+
+BarometerTask
+
+- Core: 0
+- Priority: medium
+- Rate: approximately 25–100 Hz
+- Publishes pressure, temperature and altitude
+
+BatteryTask
+
+- Core: 0
+- Priority: medium-low
+- Rate: approximately 10–50 Hz
+- Publishes filtered pack voltage and alarms
+
+HealthTask
+
+- Core: 0
+- Priority: medium
+- Rate: approximately 10 Hz
+- Aggregates health and task statistics
+
+LoggerTask
+
+- Core: 0
+- Priority: below acquisition tasks
+- Trigger: log ring-buffer data
+- Owns all SD/filesystem access
+
+HttpTask
+
+- Core: 0
+- Priority: low to medium
+- Trigger: lwIP/socket activity
+- Active only in permitted system states
+
+CliTask
+
+- Core: 0
+- Priority: low
+- Owns USB CLI parsing
+
+ConfigurationTask
+
+- Core: 0
+- Priority: low
+- Processes validated configuration commands while disarmed
+
+WatchdogSupervisor
+
+- Core: preferably 0, with Core 1 heartbeat verification
+- Feeds hardware watchdog only when required subsystems are healthy
+
+The coding agent must determine:
+
+- Exact priorities
+- Stack sizes
+- Core-affinity masks
+- Maximum execution times
+- Queue capacities
+- Failure behavior
+- Stack high-water limits
+
+INTERRUPT ARCHITECTURE
+
+Keep interrupt service routines minimal.
+
+MPU-9250 data-ready ISR:
+
+- Capture timestamp if practical
+- Clear or acknowledge source as required
+- Notify FlightLoopTask
+- Return immediately
+
+UART ISR:
+
+- Move bytes into a fixed ring buffer or manage DMA completion
+- Timestamp receive activity
+- Notify parser task
+- Do not parse full protocols inside ISR
+
+I2C ISR, DMA ISR and timers:
+
+- Perform only bounded work
+- Never call unsafe APIs
+- Use correct FromISR FreeRTOS functions
+- Request a context switch only when necessary
+
+Document every interrupt priority.
+
+Verify that every interrupt calling FreeRTOS APIs is at a valid priority relative to configMAX_SYSCALL_INTERRUPT_PRIORITY.
+
+INTER-TASK COMMUNICATION
+
+Use explicit message passing.
+
+Preferred patterns:
+
+Latest-value snapshots
+
+- RC channels
+- GPS state
+- Barometer state
+- Battery state
+- Configuration state
+- Health state
+
+Bounded event queues
+
+- Arm/disarm request
+- Mode-change request
+- Calibration command
+- Configuration update
+- Failsafe event
+- Log event
+- Fault event
+
+High-rate bounded ring buffer
+
+- Black-box logging
+
+Direct-to-task notifications
+
+- IMU data-ready
+- UART receive available
+- DMA completion
+- Logger wakeup
+
+Rules:
+
+- Every queue is bounded.
+- Every queue exposes overflow counters.
+- Every message is timestamped.
+- Every sensor sample has a sequence number.
+- Every sample has a validity state.
+- Every consumer checks data age.
+- A latest-value consumer must not process an old backlog.
+- The HTTP server consumes snapshots, never live mutable driver objects.
+- The logger consumes copied records, never mutable flight-state objects.
+- A slow consumer may drop telemetry; it may not stall flight control.
+
+Use xQueueOverwrite() or an equivalent single-element mailbox for latest-value data where appropriate.
+
+For high-frequency cross-core status:
+
+- Prefer a well-defined snapshot mechanism.
+- Avoid a global structure being modified while another core reads it.
+- Use a queue, double buffer or sequence-lock design.
+- Document memory-ordering requirements.
+
+HARDWARE ABSTRACTION
+
+Use native Pico SDK libraries such as:
+
+- pico_stdlib
+- hardware_spi
+- hardware_i2c
+- hardware_uart
+- hardware_pwm
+- hardware_adc
+- hardware_dma
+- hardware_irq
+- hardware_watchdog
+- hardware_flash
+- pico_time
+- pico_unique_id
+- pico_cyw43_arch
+- pico_lwip_freertos or the current supported equivalent
+
+Verify exact target-library names against the pinned Pico SDK.
+
+Do not invent Arduino-style wrappers such as digitalWrite().
+
+BOARD DEFINITION
+
+Place all board assignments in one authoritative module.
+
+For example:
+
+include/board/BoardDefinition.hpp
+src/board/BoardDefinition.cpp
+
+or a constexpr-only equivalent.
+
+The board definition must include:
+
+- GPIO numbers
+- UART instances
+- SPI instances
+- I2C instances
+- PWM slices
+- PWM channels
+- ADC channels
+- Active levels
+- Bus speeds
+- Sensor chip-select pins
+- Sensor interrupt pins
+- Voltage-divider constants
+- Output limits
+
+Add compile-time checks for:
+
+- Duplicate GPIO assignments
+- Pico 2 W reserved pins
+- Missing IMU interrupt
+- Invalid SPI pin mapping
+- Invalid UART pin mapping
+- Invalid I2C pin mapping
+- PWM slice conflicts
+- GP3 accidentally used as a servo
+- ADC channel mismatch
+- SD and sensor SPI conflicts
+
+DRIVER ARCHITECTURE
+
+Create small interfaces where replaceability provides real value.
+
+Recommended interfaces:
+
+IImu
+IMagnetometer
+IGps
+IBarometer
+IRadioInput
+IActuatorOutput
+IBatteryMonitor
+IParameterStore
+ILogSink
+IHealthSource
+IClock
+
+Each sensor sample should include:
+
+- Monotonic timestamp
+- Sequence number
+- Valid flag
+- Driver health
+- Sensor-specific data
+- Data units
+
+Example IMU sample fields:
+
+- timestamp_us
+- sequence
+- gyro_rad_s
+- accel_m_s2
+- temperature_c
+- valid
+- status flags
+
+Do not mix arbitrary units.
+
+Use SI units internally unless there is a strong reason otherwise.
+
+Use names that encode units when strong unit types are impractical.
+
+Example:
+
+- angular_rate_rad_s
+- pressure_pa
+- altitude_m
+- voltage_v
+- acceleration_m_s2
+- time_us
+
+DRIVER REPLACEMENT
+
+The design must allow future replacement of:
+
+- MPU-9250 with another IMU
+- NEO-6M with another u-blox receiver
+- BMP388 with another barometer
+- CRSF receiver with another radio
+- PWM ESC with DShot
+- PWM servos with another output backend
+- FAT SD logging with another storage device
+
+Replacing a GPS must not require changing:
+
+- Navigation controller
+- HTTP API
+- Mode manager
+- Logger
+- Failsafe manager
+
+Use compile-time driver selection initially.
+
+Do not implement runtime shared-library plugins on a microcontroller.
+
+MPU-9250 DRIVER
+
+Implement or port a native Pico SDK SPI driver.
+
+Requirements:
+
+- SPI0
+- GP17 chip select
+- GP22 data-ready interrupt
+- WHO_AM_I verification
+- Configurable gyro range
+- Configurable accelerometer range
+- Configurable digital low-pass filter
+- Configurable sample rate
+- Burst reads
+- Sensor reset and startup verification
+- Bus timeout
+- Reinitialization policy
+- Error counters
+- Timestamping
+- Self-test support where practical
+
+Detect whether the AK8963 magnetometer actually exists.
+
+Many nominal MPU-9250 modules may not contain a working magnetometer.
+
+The aircraft must still support manual and basic attitude-assisted flight without magnetometer data.
+
+Do not silently fabricate heading.
+
+If no magnetometer is present:
+
+- Report it clearly.
+- Mark magnetic heading unavailable.
+- Prevent entry into modes requiring reliable absolute heading.
+- Allow modes that do not require it.
+
+Keep SPI transactions bounded.
+
+Evaluate DMA only after a correct interrupt-driven implementation works.
+
+AHRS AND ESTIMATION
+
+Do not begin with a large navigation EKF.
+
+Recommended initial progression:
+
+1. Gyroscope integration
+2. Accelerometer tilt correction
+3. Mahony AHRS
+4. Optional magnetometer correction
+5. Barometric vertical estimate
+6. GPS position and ground-track estimate
+7. Later navigation estimator or EKF
+
+The source document recommends Mahony as a practical initial AHRS.
+
+Evaluate a known, permissively licensed C or C++ implementation.
+
+Do not copy code without recording its license.
+
+AHRS requirements:
+
+- Fixed known update period or measured dt
+- dt validity checking
+- Gyroscope bias correction
+- Accelerometer magnitude rejection
+- Magnetometer health rejection
+- Quaternion normalization
+- Numerical-fault detection
+- NaN/Inf handling
+- Initialization state
+- Attitude-valid flag
+- Desktop unit tests
+- Recorded-sensor replay tests
+
+Internal attitude representation should preferably be quaternion-based.
+
+Convert to Euler angles only for:
+
+- User display
+- Limits
+- Simplified outer-loop control where appropriate
+
+RADIO AND CRSF
+
+Implement native CRSF support on UART0.
+
+Initial scope:
+
+- Parse RC_CHANNELS_PACKED
+- Validate frame address
+- Validate frame length
+- Validate CRC
+- Decode 16 channels
+- Normalize selected channels
+- Capture link statistics when available
+- Detect frame timeout
+- Detect invalid-frame bursts
+- Expose link age
+- Expose failsafe state
+- Support future telemetry output
+
+Initial channel mapping:
+
+- Channel 1: roll
+- Channel 2: pitch
+- Channel 3: yaw, currently unused
+- Channel 4: throttle
+- Channel 5: arm switch
+- Channel 6: flight-mode switch
+- Additional channels reserved
+
+Do not perform elevon mixing in the transmitter.
+
+The receiver must provide separate roll and pitch commands.
+
+Normalize controls into a documented range such as:
+
+- Roll: -1 to +1
+- Pitch: -1 to +1
+- Yaw: -1 to +1
+- Throttle: 0 to 1
+
+Include:
+
+- Deadband
+- Endpoint calibration
+- Center calibration
+- Reversal
+- Expo only where deliberately chosen
+- Stale-frame timeout
+- Range validation
+
+Do not let an invalid packet update only part of a channel snapshot.
+
+Publish channel data atomically as one validated frame.
+
+GPS DRIVER
+
+Start with the NEO-6M on UART1.
+
+Initial recommendation:
+
+- Support NMEA for first bring-up because it is easy to inspect.
+- Architect the parser so UBX can be added later.
+- Do not entangle navigation code with NMEA strings.
+
+GPS output interface should include:
+
+- Fix type
+- Valid fix
+- Latitude
+- Longitude
+- Altitude
+- Ground speed
+- Ground course
+- Number of satellites
+- Horizontal accuracy if available
+- Vertical accuracy if available
+- Time of week if available
+- Sample timestamp
+- Sample age
+
+Requirements:
+
+- Bounded line or packet buffer
+- Checksum verification
+- Overflow handling
+- Partial-message handling
+- Timeout handling
+- No sscanf() in time-sensitive paths unless performance is measured and accepted
+- No unbounded string operations
+
+GPS loss must not disable:
+
+- Manual mode
+- Rate assist
+- Attitude assist
+
+GPS loss must block or terminate modes that require position.
+
+BAROMETER DRIVER
+
+Implement a BMP388 driver using I2C0.
+
+Requirements:
+
+- Detect expected chip ID
+- Read factory compensation values
+- Apply Bosch compensation correctly
+- Report pressure in pascals
+- Report temperature
+- Configurable oversampling
+- Configurable output data rate
+- Configurable IIR filter
+- Sensor timeout
+- Plausibility checks
+- Error counters
+- Sample age
+
+Provide:
+
+- Raw pressure
+- Filtered pressure
+- Relative altitude
+- Altitude zeroing
+- Vertical-speed estimate later
+
+Do not treat barometric altitude as reliable until the sensor is protected from prop wash and fuselage pressure changes.
+
+BATTERY MONITOR
+
+Use GP28 / ADC2.
+
+Hardware divider:
+
+- Upper resistor: 10 kΩ
+- Lower resistor: 2.2 kΩ
+- Filter capacitor: 100 nF
+
+Implement:
+
+- ADC initialization
+- Oversampling
+- Filtering
+- Divider-ratio calibration
+- ADC-reference or scale calibration
+- Multimeter calibration workflow
+- Pack-voltage alarms
+- Per-cell estimate for configured cell count
+- Sensor plausibility checks
+
+Store calibrated scale rather than assuming nominal resistor values are exact.
+
+ACTUATOR OUTPUT
+
+Create an IActuatorOutput backend.
+
+Initial backend:
+
+- RP2350 hardware PWM
+- ESC on GP2
+- Left servo on GP4
+- Right servo on GP5
+
+Requirements:
+
+- Safe initialization
+- Outputs disabled or neutral during boot
+- Configurable PWM rates
+- Configurable pulse limits
+- Configurable centers
+- Configurable reversal
+- Slew-rate limiting where useful
+- Arming gate
+- Failsafe output
+- Output validity
+- Atomic commit of a complete actuator frame where practical
+
+Initial servo range should be conservative.
+
+Do not drive the motor during early phases.
+
+ESC output must remain at safe minimum until:
+
+- Boot self-test passes
+- RC link is valid
+- Arm state is valid
+- Throttle is low
+- Flight-loop health is valid
+- Output subsystem is ready
+
+ELEVON MIXER
+
+Implement elevon mixing in the flight controller after control-law output.
+
+Initial mathematical form:
+
+left = pitch - roll
+right = pitch + roll
+
+Allow configurable signs for:
+
+- Left servo
+- Right servo
+- Pitch contribution
+- Roll contribution
+
+Apply gains:
+
+- pitch_gain
+- roll_gain
+
+Implement normalization:
+
+1. Compute raw left and right commands.
+2. Find the maximum absolute magnitude.
+3. If it exceeds 1.0, divide both outputs by the same magnitude.
+4. Preserve the pitch-to-roll ratio.
+5. Apply final limits.
+
+Do not independently clip each side before normalization.
+
+Create desktop unit tests for:
+
+- Neutral
+- Full pitch up
+- Full pitch down
+- Full roll left
+- Full roll right
+- Combined pitch and roll
+- Saturation
+- Servo reversals
+- Invalid inputs
+- NaN handling
+
+The mixer should be pure hardware-independent code.
+
+FLIGHT MODES
+
+Do not scatter mode logic across drivers and controllers.
+
+Create explicit components:
+
+- ArmingManager
+- ModeManager
+- ControlArbiter
+- FailsafeManager
+- ManualController
+- RateController
+- AttitudeController
+- AltitudeController
+- HeadingController
+- NavigationController
+- ElevonMixer
+- ActuatorLimiter
+
+Potential modes:
+
+- MANUAL
+- RATE_ASSIST
+- ATTITUDE_ASSIST
+- HEADING_HOLD
+- ALTITUDE_HOLD
+- NAVIGATION
+- RETURN_TO_LAUNCH
+- FAILSAFE
+
+Do not implement all modes initially.
+
+The architecture must permit them later.
+
+MANUAL MODE
+
+Manual mode:
+
+- Reads validated RC roll and pitch.
+- Applies calibration, expo and limits.
+- Passes commands through the elevon mixer.
+- Does not require GPS.
+- Does not require barometer.
+- Should remain usable if the autonomous stack is not initialized.
+- Still obeys arming, output and safety limits.
+
+Manual mode should be as independent as practical from complex navigation code.
+
+ASSISTANCE LEVEL
+
+The user wants an assistance setting from zero assistance to fully autonomous.
+
+Expose a user-facing value from 0 to 100 percent, but do not assume one linear blend is valid across every controller.
+
+Use two related concepts:
+
+1. Discrete flight mode
+2. Continuous control authority within modes where blending is safe
+
+Example conceptual progression:
+
+0%
+
+- Direct manual control
+
+Low assistance
+
+- Rate damping
+- Gust suppression
+- Pilot remains primary controller
+
+Medium assistance
+
+- Attitude stabilization
+- Bank and pitch limits
+- Stick commands become attitude or rate requests
+
+High assistance
+
+- Heading and altitude assistance
+- Pilot retains override
+
+Maximum assistance
+
+- Navigation controls primary flight path
+- Pilot override and abort remain available
+
+The coding agent must explain:
+
+- Which transitions can be continuously blended
+- Which transitions require discrete guarded mode changes
+- How integrators are initialized
+- How bumpless transfer is achieved
+- How pilot override works
+- How a failed sensor causes controlled degradation
+
+Do not linearly interpolate unrelated control laws merely because the UI has a 0–100 slider.
+
+CONTROL ARBITRATION
+
+ControlArbiter should determine authority by axis.
+
+Potential axes:
+
+- Roll
+- Pitch
+- Yaw
+- Throttle
+
+The aircraft has no conventional rudder, but retain yaw as an architectural axis for:
+
+- Future differential thrust
+- Coordinated-turn logic
+- Navigation calculations
+
+ControlArbiter inputs:
+
+- Pilot commands
+- Rate-controller output
+- Attitude-controller output
+- Altitude-controller output
+- Navigation-controller output
+- Failsafe commands
+- Mode state
+- Assistance level
+- Sensor health
+
+Outputs:
+
+- Roll command
+- Pitch command
+- Throttle command
+- Authority source for each axis
+- Saturation state
+- Override state
+
+Implement:
+
+- Bumpless transfer
+- Integrator tracking
+- Integrator reset conditions
+- Anti-windup
+- Pilot override
+- Output saturation feedback
+- Mode-entry guards
+- Explicit mode-rejection reasons
+
+ARMING STATE MACHINE
+
+Separate arming state from flight mode.
+
+Suggested states:
+
+- BOOT
+- SELF_TEST
+- MAINTENANCE
+- DISARMED
+- ARMING_CHECK
+- ARMED
+- FAILSAFE
+- FAULT
+
+Possible arming checks:
+
+- Valid configuration
+- IMU healthy
+- AHRS initialized
+- RC link fresh
+- Throttle low
+- Arm switch in expected transition state
+- No critical sensor fault
+- Output driver healthy
+- Flight loop meeting timing requirement
+- Battery above minimum
+- Calibration acceptable
+
+GPS should not be required to arm in MANUAL or ATTITUDE_ASSIST.
+
+Barometer should not be required to arm in MANUAL or ATTITUDE_ASSIST.
+
+Autonomous mode must require the sensors it depends upon.
+
+FAILSAFE DESIGN
+
+Define explicit response to:
+
+- RC signal loss
+- Stale RC data
+- IMU timeout
+- IMU invalid data
+- AHRS numerical failure
+- Flight-loop deadline miss
+- GPS loss
+- Barometer loss
+- Magnetometer loss
+- Battery low
+- Battery critical
+- Configuration corruption
+- SD-card failure
+- HTTP failure
+- Wi-Fi failure
+- Core 0 task failure
+- Core 1 task failure
+- Watchdog reset
+- Brownout
+- Actuator-driver failure
+
+Initial conservative policy:
+
+- GPS loss: continue manual or attitude assistance; exit navigation modes.
+- Barometer loss: continue manual or attitude assistance; exit altitude hold.
+- Magnetometer loss: continue modes not requiring absolute heading.
+- SD failure: continue flight; stop logging and report fault.
+- HTTP/Wi-Fi failure: continue flight; disable maintenance interface.
+- IMU/AHRS loss: autonomous stabilization is no longer valid; use the safest explicitly designed fallback.
+- RC loss: do not enable return-to-launch until the navigation stack is proven.
+
+Do not pretend an untested autonomous failsafe is safer than a known direct response.
+
+WATCHDOG
+
+Use the RP2350 hardware watchdog.
+
+Do not feed it unconditionally from one periodic loop.
+
+The watchdog supervisor should verify heartbeats from:
+
+- FlightLoopTask
+- RcInputTask
+- Critical output subsystem
+- Core 0 scheduler/service health
+- Core 1 flight health
+
+Feed the watchdog only when required heartbeats are current.
+
+Record reset reason at the next boot.
+
+Do not reboot merely because an optional HTTP client disconnected.
+
+HTTP SERVER
+
+Create a native Pico SDK HTTP setup and diagnostics server.
+
+Use:
+
+- CYW43
+- lwIP
+- FreeRTOS-aware Pico SDK networking integration
+- NO_SYS=0 unless official examples and measurements justify otherwise
+- Official FreeRTOS HTTP-server examples as architectural references
+
+Verify exact CMake targets against the pinned Pico SDK.
+
+Do not use Arduino WiFiServer.
+
+INITIAL NETWORK POLICY
+
+Recommended initial behavior:
+
+- Pico 2 W starts a protected local access point in MAINTENANCE mode.
+- HTTP setup server is available while disarmed.
+- Wi-Fi is disabled before arming.
+- Wi-Fi remains disabled during flight by default.
+- Wi-Fi and the ELRS receiver both use 2.4 GHz, so avoid unnecessary onboard Wi-Fi transmission during flight.
+- Re-enable Wi-Fi after disarming if configured.
+
+Ask whether in-flight Wi-Fi telemetry is required.
+
+Recommended answer:
+
+No for the initial aircraft. Use USB or ELRS telemetry in flight and use Wi-Fi for setup, bench testing and log download.
+
+SUPPORT MODES
+
+Architect for:
+
+- Access point mode
+- Station mode
+- Optional access point plus station mode
+
+Recommended initial implementation:
+
+- Access point only
+- Static known IP
+- WPA2 password
+- Local DHCP
+- No dependency on a home network
+- No cloud service
+
+HTTP IS NOT A FLIGHT-CONTROL LINK
+
+HTTP requests must never directly update actuator outputs.
+
+HTTP commands flow through:
+
+HTTP parser
+-> validated command object
+-> bounded command queue
+-> responsible manager
+-> safety validation
+-> state change
+-> audit/log event
+
+Configuration changes must be rejected when armed unless explicitly designated safe.
+
+Calibration must be rejected when armed.
+
+Motor and servo tests must require:
+
+- Disarmed state
+- Maintenance mode
+- Explicit test enable
+- Clear propeller-off warning
+- Timeout
+- Output limit
+- Immediate stop command
+
+WEB UI
+
+Create a simple responsive dashboard.
+
+Avoid large frameworks.
+
+Recommended approach:
+
+- Static HTML
+- Static CSS
+- Small JavaScript bundle
+- Assets converted into const data compiled into firmware
+- Optional gzip compression
+- No external CDN
+- Works without internet access
+
+Initial pages:
+
+- Overview
+- Sensors
+- Radio
+- Actuators
+- Calibration
+- Configuration
+- Tasks and timing
+- Logs
+- Firmware information
+
+INITIAL API
+
+Use a versioned API.
+
+Suggested endpoints:
+
+GET /api/v1/status
+GET /api/v1/health
+GET /api/v1/rc
+GET /api/v1/imu
+GET /api/v1/attitude
+GET /api/v1/gps
+GET /api/v1/barometer
+GET /api/v1/battery
+GET /api/v1/actuators
+GET /api/v1/tasks
+GET /api/v1/config
+PUT /api/v1/config
+POST /api/v1/calibration/gyro
+POST /api/v1/calibration/accelerometer
+POST /api/v1/calibration/radio
+POST /api/v1/calibration/magnetometer
+POST /api/v1/calibration/barometer
+POST /api/v1/calibration/battery
+POST /api/v1/test/servo
+POST /api/v1/test/motor
+POST /api/v1/test/stop
+GET /api/v1/logs
+GET /api/v1/logs/{id}
+DELETE /api/v1/logs/{id}
+GET /api/v1/events
+POST /api/v1/reboot
+
+Do not implement every endpoint in Phase 1.
+
+Use Server-Sent Events initially for approximately 5–10 Hz dashboard telemetry unless there is a measured reason to use WebSockets.
+
+HTTP STATUS DISPLAY
+
+Display:
+
+- System state
+- Armed/disarmed
+- Flight mode
+- Assistance level
+- Failsafe state
+- RC channel values
+- RC frame age
+- CRSF frame error count
+- Link quality if available
+- Roll
+- Pitch
+- Yaw
+- Quaternion
+- Gyroscope data
+- Accelerometer data
+- Magnetometer presence
+- GPS fix
+- Satellite count
+- Position
+- Ground speed
+- Barometric altitude
+- Battery voltage
+- Servo commands
+- Throttle command
+- Control-authority source
+- Flight-loop rate
+- Flight-loop minimum, average and maximum time
+- Deadline misses
+- Queue overflows
+- Dropped log records
+- FreeRTOS task stack high-water marks
+- Heap or memory-pool state
+- Sensor sample age
+- Sensor health
+- Build version
+- Git commit
+- SDK version
+- Reset reason
+
+HTTP MEMORY RULES
+
+Use:
+
+- Fixed maximum request size
+- Fixed maximum header size
+- Fixed maximum body size
+- Fixed response buffers
+- Bounded JSON encoding
+- Timeouts
+- One or a small bounded number of clients
+
+Do not use:
+
+- Unbounded std::string growth
+- Large dynamic JSON trees
+- Recursion in parsers
+- Arbitrary file paths supplied by clients
+- Direct raw pointer casts from network input
+- Unvalidated numeric conversions
+
+Use a small bounded JSON writer rather than a large dynamic document model where practical.
+
+CONFIGURATION SYSTEM
+
+Create a typed parameter registry.
+
+Each parameter includes:
+
+- Stable identifier
+- Name
+- Type
+- Default
+- Minimum
+- Maximum
+- Units
+- Description
+- Runtime-change policy
+- Armed-change policy
+- Reboot requirement
+- Persistence policy
+- Version introduced
+
+Examples:
+
+- servo.left.center_us
+- servo.left.min_us
+- servo.left.max_us
+- servo.left.reversed
+- servo.right.center_us
+- mixer.pitch_gain
+- mixer.roll_gain
+- rc.timeout_ms
+- battery.scale
+- battery.cell_count
+- control.max_bank_deg
+- control.max_pitch_deg
+- wifi.enabled_in_flight
+
+Configuration requests must be validated before publication.
+
+PERSISTENT STORAGE
+
+Design a versioned persistent format containing:
+
+- Magic value
+- Format version
+- Payload length
+- Monotonic revision
+- CRC
+- Parameter data
+- Calibration data where appropriate
+
+Use two slots or another recoverable scheme.
+
+On boot:
+
+1. Validate both copies.
+2. Select the newest valid copy.
+3. Fall back to safe defaults if neither is valid.
+4. Report the fault.
+5. Do not arm automatically after configuration corruption.
+
+Never erase or program internal flash while armed.
+
+Native Pico flash programming can stall XIP execution and affects both cores.
+
+Therefore:
+
+- Centralize flash access.
+- Perform writes only while disarmed.
+- Pause or coordinate affected tasks.
+- Use the official SDK’s safe flash procedure.
+- Verify behavior with FreeRTOS SMP.
+- Do not assume a flash operation is safe merely because it works on a bench once.
+
+Plan flash layout for possible future OTA.
+
+Do not implement OTA in the first flight-capable version.
+
+CALIBRATION MANAGER
+
+Create a CalibrationManager with explicit state machines.
+
+Potential calibrations:
+
+- Gyroscope bias
+- Accelerometer orientation
+- Accelerometer offsets and scale
+- Magnetometer hard-iron and soft-iron
+- RC endpoints
+- RC centers
+- Battery scale
+- Barometer reference
+- Servo centers
+- Servo limits
+
+Every calibration has:
+
+- Preconditions
+- State
+- Progress
+- Result
+- Quality metric
+- Error reason
+- Timestamp
+- Firmware version
+- Sensor identity
+- Valid flag
+
+GYRO SELF-CALIBRATION
+
+Allow optional startup gyro-bias calibration only when stationary.
+
+Stationary detection should check:
+
+- Low angular-rate magnitude
+- Low angular-rate variance
+- Acceleration magnitude near gravity
+- Low acceleration variance
+- Sufficient observation time
+
+Do not silently calibrate while the aircraft is moving.
+
+If stationary conditions are not met:
+
+- Preserve the last valid calibration.
+- Report that startup calibration was skipped.
+- Do not overwrite good data with a poor estimate.
+
+More advanced temperature calibration may be added later.
+
+SD CARD AND LOGGING
+
+Optional microSD card uses SPI1:
+
+- GP12 MISO
+- GP13 CS
+- GP14 SCLK
+- GP15 MOSI
+
+Select a maintained, permissively licensed filesystem implementation compatible with the native Pico SDK.
+
+Evaluate FatFs as the initial choice.
+
+Pin its version.
+
+LoggerTask must be the only filesystem owner.
+
+No other task may directly call the filesystem.
+
+LOGGING PIPELINE
+
+Flight tasks
+-> fixed binary records
+-> bounded lock-free or RTOS-safe ring buffer
+-> LoggerTask
+-> block buffering
+-> SD card
+
+Requirements:
+
+- Preallocated buffers
+- No flight-loop blocking
+- Dropped-record counter
+- Queue utilization metric
+- Periodic flush
+- Controlled closure after disarm
+- Recovery after abrupt power loss where practical
+- New log for each boot or arming session
+- Log header with configuration and build metadata
+
+Initial records:
+
+- IMU sample
+- Attitude
+- RC input
+- Flight mode
+- Assistance level
+- Control setpoints
+- Controller output
+- Elevon commands
+- Throttle
+- GPS
+- Barometer
+- Battery
+- Sensor health
+- Failsafe events
+- Arming events
+- Timing overruns
+- Queue overflows
+- Reset reason
+
+Use a fixed binary log format initially.
+
+Create a host-side Python decoder.
+
+The format must include:
+
+- Magic
+- Version
+- Record type
+- Record length
+- Timestamp
+- Payload
+- CRC where justified
+
+Do not log text at 1 kHz.
+
+Provide CSV export on the host, not necessarily inside the Pico.
+
+HEALTH MONITORING
+
+Every subsystem implements health reporting.
+
+Suggested health levels:
+
+- INITIALIZING
+- OK
+- DEGRADED
+- FAILED
+- STALE
+- NOT_PRESENT
+
+Health data includes:
+
+- Last good update
+- Consecutive failures
+- Total failures
+- Reinitialization count
+- Data age
+- Driver-specific flags
+
+HealthAggregator determines:
+
+- Overall system health
+- Arming eligibility
+- Mode eligibility
+- Degradation action
+- User-visible faults
+
+Do not reduce all health to one boolean.
+
+USB CLI
+
+Provide a native Pico SDK USB serial CLI.
+
+Initial commands:
+
+help
+version
+status
+tasks
+health
+rc
+imu
+attitude
+gps
+barometer
+battery
+actuators
+config list
+config get <name>
+config set <name> <value>
+config save
+cal gyro
+cal radio
+cal battery
+log status
+log list
+reboot
+maintenance on
+maintenance off
+
+Safety requirements:
+
+- Dangerous commands require maintenance mode.
+- Motor-test commands require explicit confirmation.
+- Commands are bounded.
+- No unbounded line buffers.
+- CLI printing occurs only on Core 0.
+- Core 1 never calls printf.
+
+REPOSITORY STRUCTURE
+
+Propose and then create a structure similar to:
+
+GASB_ONE/
+  CMakeLists.txt
+  CMakePresets.json
+  pico_sdk_import.cmake
+  FreeRTOS_Kernel_import.cmake
+  README.md
+  .gitignore
+  .gitmodules
+  .clang-format
+  .clang-tidy
+
+  .vscode/
+    extensions.json
+    settings.json
+    tasks.json
+    launch.json
+
+  cmake/
+    CompilerWarnings.cmake
+    BuildVersion.cmake
+    StaticAnalysis.cmake
+    ToolchainHelpers.cmake
+
+  config/
+    FreeRTOSConfig.h
+    lwipopts.h
+    board_config.hpp
+    default_parameters.hpp
+
+  docs/
+    GASB_ONE_RP2350_madflight_Build_Guide_Rev3.docx
+    ARCHITECTURE.md
+    BUILDING.md
+    BRING_UP.md
+    HTTP_API.md
+    LOG_FORMAT.md
+    SAFETY.md
+    TESTING.md
+    generated/
+      GASB_ONE_Build_Guide_Rev3.md
+      images/
+
+  include/
+    app/
+      Application.hpp
+      SystemState.hpp
+
+    board/
+      BoardDefinition.hpp
+      PinValidation.hpp
+
+    drivers/
+      interfaces/
+        IImu.hpp
+        IMagnetometer.hpp
+        IGps.hpp
+        IBarometer.hpp
+        IRadioInput.hpp
+        IActuatorOutput.hpp
+        IBatteryMonitor.hpp
+        ILogSink.hpp
+        IParameterStore.hpp
+
+      mpu9250/
+        Mpu9250.hpp
+        Mpu9250Registers.hpp
+
+      bmp388/
+        Bmp388.hpp
+        Bmp388Registers.hpp
+
+      ublox/
+        UbloxGps.hpp
+        NmeaParser.hpp
+        UbxParser.hpp
+
+      crsf/
+        CrsfReceiver.hpp
+        CrsfProtocol.hpp
+
+      pwm/
+        Rp2350PwmOutput.hpp
+
+      adc/
+        BatteryAdc.hpp
+
+      sd/
+        SdCard.hpp
+
+    estimation/
+      Ahrs.hpp
+      MahonyAhrs.hpp
+      VerticalEstimator.hpp
+
+    flight/
+      ArmingManager.hpp
+      ModeManager.hpp
+      ControlArbiter.hpp
+      FailsafeManager.hpp
+
+      controllers/
+        ManualController.hpp
+        RateController.hpp
+        AttitudeController.hpp
+        AltitudeController.hpp
+        HeadingController.hpp
+
+      navigation/
+        NavigationController.hpp
+        HomeManager.hpp
+        Geofence.hpp
+        ReturnToLaunch.hpp
+
+      mixing/
+        ElevonMixer.hpp
+        ActuatorLimiter.hpp
+
+    services/
+      calibration/
+        CalibrationManager.hpp
+        GyroCalibration.hpp
+        RadioCalibration.hpp
+        BatteryCalibration.hpp
+
+      configuration/
+        ParameterRegistry.hpp
+        ParameterStore.hpp
+        ParameterValidation.hpp
+
+      health/
+        HealthMonitor.hpp
+        WatchdogSupervisor.hpp
+
+      logging/
+        BlackboxLogger.hpp
+        LogRecord.hpp
+        LogRingBuffer.hpp
+
+      telemetry/
+        TelemetrySnapshot.hpp
+
+      web/
+        HttpServer.hpp
+        ApiRouter.hpp
+        JsonWriter.hpp
+        EventStream.hpp
+        WebAssets.hpp
+
+      cli/
+        Cli.hpp
+        CommandRegistry.hpp
+
+    rtos/
+      TaskDefinitions.hpp
+      TaskMonitor.hpp
+      LatestValue.hpp
+
+    utility/
+      Crc.hpp
+      FixedRingBuffer.hpp
+      Math.hpp
+      Result.hpp
+      Units.hpp
+
+  src/
+    main.cpp
+
+    app/
+      Application.cpp
+
+    board/
+      BoardDefinition.cpp
+
+    drivers/
+      mpu9250/
+      bmp388/
+      ublox/
+      crsf/
+      pwm/
+      adc/
+      sd/
+
+    estimation/
+    flight/
+    services/
+    rtos/
+    utility/
+
+  web/
+    index.html
+    css/
+    js/
+    tools/
+      embed_web_assets.py
+
+  tests/
+    native/
+      CMakeLists.txt
+      test_elevon_mixer.cpp
+      test_crsf_parser.cpp
+      test_nmea_parser.cpp
+      test_parameter_validation.cpp
+      test_mode_manager.cpp
+      test_failsafe_manager.cpp
+      test_crc.cpp
+      test_ahrs.cpp
+
+    embedded/
+      test_gpio_mapping.cpp
+      test_spi_imu.cpp
+      test_uart_crsf.cpp
+      test_i2c_barometer.cpp
+      test_pwm_outputs.cpp
+      test_sd_card.cpp
+      test_wifi_http.cpp
+
+    data/
+      imu_stationary.csv
+      imu_tilt_sequence.csv
+      crsf_frames.bin
+      nmea_samples.txt
+
+  tools/
+    decode_log.py
+    plot_log.py
+    send_test_crsf.py
+    replay_sensor_data.py
+    generate_version.py
+    validate_pins.py
+
+  third_party/
+    pico-sdk/
+    FreeRTOS-Kernel/
+    fatfs/
+    unit_test_framework/
+
+Adapt this tree based on repository inspection.
+
+Do not create empty layers merely to make the project look sophisticated.
+
+Keep responsibilities clear.
+
+MAIN ENTRY POINT
+
+Use a native main.cpp.
+
+The high-level shape should be:
+
+int main() {
+    // Initialize clocks and low-level runtime.
+    // Initialize USB/stdout as appropriate.
+    // Initialize immutable board definition.
+    // Validate build-time configuration.
+    // Initialize hardware that must exist before scheduler startup.
+    // Create static RTOS objects and tasks.
+    // Start the FreeRTOS scheduler.
+    // The code should never return.
+}
+
+Do not put the complete application in main.cpp.
+
+PRE-SCHEDULER INITIALIZATION
+
+Be careful about using FreeRTOS synchronization APIs before the scheduler starts.
+
+Inspect the exact RP2350 FreeRTOS port for known restrictions.
+
+Do not perform CYW43 initialization in an unsupported context.
+
+Use the official Pico SDK FreeRTOS Wi-Fi examples as the starting point for initialization order.
+
+Document:
+
+- What is initialized before the scheduler
+- What is initialized from a startup task
+- Which core performs CYW43 initialization
+- When lwIP begins
+- When HTTP begins
+- When Core 1 flight tasks become active
+
+STARTUP SEQUENCE
+
+Suggested startup:
+
+1. Reset-reason capture
+2. Basic clocks
+3. Minimal USB serial
+4. Board-definition validation
+5. Safe actuator initialization
+6. Persistent configuration validation
+7. Create RTOS objects
+8. Start scheduler
+9. Core 0 startup task
+10. Core 1 flight startup task
+11. Sensor self-tests
+12. Maintenance interface if enabled
+13. Enter DISARMED state
+14. Require explicit arming
+
+Actuators must remain safe throughout startup.
+
+DEVELOPMENT PHASES
+
+Build one subsystem at a time.
+
+Do not connect all hardware and debug everything simultaneously.
+
+Each phase must include:
+
+- Scope
+- Hardware connected
+- Files added or changed
+- Build result
+- Unit tests
+- Embedded tests
+- Expected serial output
+- Expected HTTP output
+- Pass criteria
+- Fail criteria
+- Safety precautions
+- Rollback procedure
+- Data to record
+- Known limitations
+
+PHASE 0 — REQUIREMENTS AND ARCHITECTURE
+
+- Read source document.
+- Inspect repository.
+- Resolve pure C versus C++17.
+- Resolve Wi-Fi policy.
+- Resolve dependency strategy.
+- Resolve SD-card timing.
+- Resolve autonomous goals.
+- Produce diagrams.
+- Produce task table.
+- Produce risk register.
+- No production firmware yet.
+
+Acceptance:
+
+- Architecture approved
+- Pin map approved
+- Core/task map approved
+- Development sequence approved
+
+PHASE 1 — NATIVE PICO SDK TOOLCHAIN
+
+- Configure official VS Code Pico extension.
+- Target pico2_w.
+- Pin Pico SDK.
+- Pin FreeRTOS port.
+- Create CMake project.
+- Configure Ninja.
+- Generate UF2.
+- Create debug and release presets.
+- Add build metadata.
+- Add native-test target.
+- Add OpenOCD/GDB configuration.
+- Verify ARM Cortex-M33 build.
+- Verify no Arduino dependency.
+
+Hardware:
+
+- Pico 2 W only
+- USB only
+
+Acceptance:
+
+- Clean configure
+- Clean build
+- UF2 generated
+- USB serial works
+- GDB connection works if probe is present
+- Firmware reports correct board and RP2350 platform
+- FreeRTOS starts on two cores
+
+PHASE 2 — BOARD HEALTH AND MAINTENANCE MODE
+
+- External GP6 LED
+- Reset reason
+- Watchdog skeleton
+- System state machine
+- USB CLI
+- Task monitor
+- Core-affinity verification
+- Timing counters
+- Basic health API
+
+Hardware:
+
+- Pico 2 W
+- External LED
+
+Acceptance:
+
+- LED state patterns work
+- CLI responds
+- Core 0 and Core 1 task identities are visible
+- Stack high-water values are visible
+- Watchdog test works
+- Actuator pins remain safe
+
+PHASE 3 — HTTP MAINTENANCE SERVER
+
+- CYW43 initialization
+- Access-point mode
+- DHCP
+- lwIP
+- Basic HTTP server
+- Static dashboard
+- /api/v1/status
+- /api/v1/tasks
+- /api/v1/health
+- Server-Sent Events
+- Wi-Fi state policy
+
+Hardware:
+
+- Pico 2 W only
+
+Acceptance:
+
+- Phone or computer connects to local AP
+- Dashboard loads without internet
+- Status updates at bounded rate
+- HTTP load does not interfere with Core 1 timing test
+- Server shuts down cleanly
+- Wi-Fi can be disabled by system state
+
+PHASE 4 — EXPRESSLRS / CRSF RADIO
+
+This is the first external flight subsystem.
+
+- UART0
+- DMA or IRQ ring buffer
+- CRSF parser
+- CRC verification
+- Channel decoding
+- Channel normalization
+- Frame-age tracking
+- Link-loss detection
+- Arm-switch decoding
+- Mode-switch decoding
+- HTTP radio display
+- CLI radio display
+- Unit-test corpus
+
+Do not connect servos or motor.
+
+Acceptance:
+
+- All expected channels respond
+- Roll and pitch remain separate
+- Invalid CRC frames are rejected
+- Link-loss timeout works
+- No partial channel frame is published
+- HTTP shows frame age and error counters
+
+PHASE 5 — GPS
+
+- UART1
+- NMEA parser
+- Checksums
+- GPS health
+- Fix state
+- Satellite count
+- Position
+- Ground speed
+- HTTP GPS page
+- CLI GPS output
+- Unit tests with captured NMEA
+
+Acceptance:
+
+- Cold-start behavior understood
+- Valid outdoor fix
+- Stale data detected
+- Parser survives malformed data
+- Flight architecture remains operational without GPS
+
+PHASE 6 — BAROMETER
+
+- I2C0
+- BMP388 chip-ID test
+- Compensation
+- Pressure
+- Temperature
+- Filtering
+- Relative altitude
+- HTTP display
+- CLI display
+
+Acceptance:
+
+- Plausible local pressure
+- Stable stationary measurements
+- No I2C lockup
+- Sensor disconnect is detected
+- Flight architecture remains operational without barometer
+
+PHASE 7 — BATTERY MONITOR
+
+- GP28 ADC
+- Oversampling
+- Filtering
+- Calibration
+- Pack voltage
+- Cell count
+- Warning thresholds
+- HTTP display
+- CRSF telemetry later
+
+Acceptance:
+
+- Matches multimeter within defined tolerance
+- Noise measured with motor power system off
+- Open-circuit or invalid ADC condition detected
+- Calibration persists safely
+
+PHASE 8 — MPU-9250 LOW-LEVEL DRIVER
+
+- SPI0
+- WHO_AM_I
+- Register configuration
+- Data-ready interrupt
+- Burst read
+- Gyroscope
+- Accelerometer
+- Temperature
+- AK8963 detection
+- Error handling
+- FlightLoopTask notification
+- Timing instrumentation
+
+No control outputs.
+
+Acceptance:
+
+- Stable 1 kHz acquisition or selected rate
+- No SPI errors during extended bench run
+- Correct axis response
+- Interrupt count matches samples
+- Missed-sample counter works
+- Fake MPU-6500 case handled clearly
+- HTTP receives downsampled data without blocking flight task
+
+PHASE 9 — IMU ORIENTATION AND CALIBRATION
+
+- Board-to-airframe transform
+- Gyro bias
+- Accelerometer validation
+- Stationary detection
+- Calibration manager
+- Persistent calibration
+- Orientation test workflow
+
+Expected body frame:
+
+- X forward
+- Y right
+- Z down
+
+Acceptance:
+
+- Level orientation correct
+- Nose-down test correct
+- Right-wing-down test correct
+- Calibration quality reported
+- Bad calibration rejected
+- Stored calibration has CRC
+
+PHASE 10 — AHRS
+
+- Mahony implementation or selected alternative
+- Quaternion state
+- Accelerometer correction
+- Optional magnetometer correction
+- dt checking
+- Numerical checks
+- Replay tests
+- HTTP attitude display
+
+Acceptance:
+
+- Roll and pitch track physical movement
+- Stationary drift measured
+- Invalid accelerometer data is handled
+- Magnetometer loss is handled
+- No NaN/Inf during long run
+- Flight-loop timing remains within budget
+
+PHASE 11 — SERVO OUTPUT AND ELEVON MIXER
+
+Propeller absent.
+
+Motor phase wires disconnected.
+
+- PWM on GP4 and GP5
+- Neutral output
+- Servo centers
+- Servo limits
+- Mixer
+- Normalization
+- Servo reversal
+- Maintenance servo test
+- Manual RC pass-through
+- HTTP actuator display
+
+Acceptance:
+
+- Pitch moves both elevons together
+- Roll moves elevons differentially
+- Correct directions
+- Equal travel
+- No binding
+- Mixer unit tests pass
+- Outputs go safe on RC loss
+- HTTP cannot command servos outside maintenance mode
+
+PHASE 12 — MANUAL FLIGHT-CONTROL PATH
+
+- MANUAL mode
+- Arming checks
+- Throttle gate
+- Direct RC control
+- Elevon mixer
+- Failsafe framework
+- Mode switch
+- Control-authority reporting
+
+Motor still disabled initially.
+
+Acceptance:
+
+- Valid arming sequence
+- Invalid arming rejected with reason
+- RC loss triggers expected behavior
+- Mode state shown in CLI and HTTP
+- Manual path does not depend on GPS or barometer
+
+PHASE 13 — SD BLACK-BOX LOGGING
+
+- SPI1
+- Filesystem
+- Logger ownership
+- Binary records
+- Ring buffer
+- Drop counter
+- Log decoder
+- Log download while disarmed
+
+Acceptance:
+
+- Logging does not increase Core 1 deadline misses
+- Card removal is detected
+- SD failure does not stop flight loop
+- Log decodes correctly
+- Abrupt power-loss behavior documented
+
+PHASE 14 — RATE ASSIST
+
+- Rate setpoints
+- Gyroscope feedback
+- PID controller
+- Anti-windup
+- Output saturation feedback
+- Gain parameters
+- Bench disturbance testing
+- Logging
+
+Acceptance:
+
+- Correct corrective direction
+- Stable bench behavior
+- Bumpless manual/assist transition
+- Controller unit tests
+- Output limits preserved
+
+PHASE 15 — ATTITUDE ASSIST / FBWA
+
+- Attitude setpoints
+- Maximum bank
+- Maximum pitch
+- Outer attitude controller
+- Inner rate controller
+- Pilot override
+- Transition logic
+- Integrator handling
+
+Acceptance:
+
+- Nose-down movement commands corrective elevon-up
+- Right bank commands right elevon down and left elevon up
+- Left bank commands left elevon down and right elevon up
+- Every stabilization axis opposes disturbance
+- Mode cannot engage without valid attitude
+- Reversed stabilization is impossible to ignore in diagnostics
+
+PHASE 16 — MOTOR BENCH TEST
+
+PROPELLER REMOVED.
+
+- GP2 ESC PWM
+- Safe startup
+- Arming gate
+- Throttle range
+- Motor direction
+- Vibration testing
+- Power-noise testing
+- IMU timing under motor operation
+- Brownout monitoring
+
+Acceptance:
+
+- Correct motor direction
+- Smooth throttle
+- Immediate disarm
+- No Pico reset
+- No IMU data loss
+- No unacceptable attitude corruption
+- No Wi-Fi-related arming state
+
+PHASE 17 — COMPLETE GROUND VALIDATION
+
+- Full sensor suite
+- RC range test
+- Battery calibration
+- Servo-load testing
+- Power transient testing
+- Vibration test
+- Failsafe injection
+- Watchdog test
+- Log verification
+- Preflight checklist
+
+Acceptance:
+
+- Every applicable source-document checklist item completed
+- All failures produce known safe behavior
+- No unresolved critical fault
+- Manual mode accessible without looking
+
+PHASE 18 — FIRST MANUAL FLIGHT
+
+- Wi-Fi disabled
+- Large open field
+- Known center of gravity
+- MANUAL mode
+- Conservative throws
+- No autonomous modes
+- Log entire flight
+
+Acceptance:
+
+- Controlled launch
+- Stable manual response
+- Trim recorded
+- Controlled landing
+- Log reviewed before next phase
+
+PHASE 19 — FIRST ASSISTED FLIGHT
+
+Only after successful manual flight and log review.
+
+- Engage rate assist at altitude
+- Then attitude assist
+- Conservative gains
+- Immediate manual-mode switch available
+
+Acceptance:
+
+- Correct stabilization
+- No oscillation
+- Clean mode transitions
+- Pilot can immediately recover manually
+- Data reviewed before gain increases
+
+PHASE 20 — HEADING AND ALTITUDE ASSISTANCE
+
+- Barometric altitude control
+- Optional magnetic or GPS heading
+- Sensor-entry guards
+- Degradation behavior
+- Pilot override
+
+Do not proceed until attitude assistance is reliable.
+
+PHASE 21 — AUTONOMOUS FRAMEWORK
+
+Architecture only at first:
+
+- Home-position manager
+- Navigation state machine
+- Geofence
+- Waypoints
+- Return-to-launch
+- Mission abort
+- Mode-entry requirements
+- Navigation logging
+
+Do not enable autonomous flight merely because the code compiles.
+
+TESTING STRATEGY
+
+Use three levels:
+
+1. Native desktop tests
+2. Embedded bench tests
+3. Flight tests
+
+NATIVE TESTS
+
+Test hardware-independent code on the desktop:
+
+- Elevon mixer
+- Saturation
+- PID controller
+- Anti-windup
+- Mode transitions
+- Arming logic
+- Failsafe logic
+- Parameter validation
+- CRC
+- CRSF parser
+- NMEA parser
+- UBX parser later
+- AHRS using recorded data
+- Calibration algorithms
+- Log encoder/decoder
+
+Choose and justify:
+
+- GoogleTest
+- Catch2
+- Unity
+
+Recommended default:
+
+GoogleTest or Catch2 for C++17 native tests.
+
+Use Unity if pure C is selected.
+
+EMBEDDED TESTS
+
+Provide individual firmware targets or test modes for:
+
+- SPI IMU
+- I2C barometer
+- UART CRSF
+- UART GPS
+- PWM outputs
+- ADC
+- SD card
+- Wi-Fi
+- HTTP
+- FreeRTOS core affinity
+- Watchdog
+- Flash persistence
+
+Do not make hardware tests depend on the entire aircraft firmware.
+
+SIMULATION AND REPLAY
+
+Create host tools capable of:
+
+- Replaying IMU logs through AHRS
+- Replaying CRSF packets
+- Replaying NMEA data
+- Testing mode transitions
+- Plotting control output
+- Comparing controller revisions
+- Exporting binary logs to CSV
+
+Design the estimator and controller APIs so they can run on both:
+
+- RP2350 firmware
+- Desktop native test executable
+
+TIMING INSTRUMENTATION
+
+Measure:
+
+- Flight-loop period
+- Flight-loop execution time
+- Maximum execution time
+- Jitter
+- Deadline misses
+- IMU interrupt-to-read latency
+- RC frame age
+- Queue depth
+- Logger queue utilization
+- HTTP request duration
+- Task stack high-water mark
+
+Use RP2350 hardware timers or Pico SDK monotonic time.
+
+Do not use printf from Core 1 for timing.
+
+Publish timing snapshots to Core 0.
+
+SAFETY CODING RULES
+
+- No dynamic allocation in the flight loop.
+- No blocking in the flight loop.
+- No filesystem access from Core 1.
+- No network access from Core 1.
+- No printf from Core 1.
+- No mutable cross-core globals without an explicit synchronization design.
+- No raw hardware pin numbers outside board definition.
+- No unbounded loops waiting for hardware.
+- No unbounded string operations.
+- No silent fallback from a failed sensor to fabricated data.
+- No flash writes while armed.
+- No configuration changes while armed unless explicitly approved as safe.
+- No motor tests without maintenance mode.
+- No motor tests without a timeout.
+- No autonomous mode without health guards.
+- No GPS requirement for manual control.
+- No transmitter-side elevon mixing.
+- No servo on GP3.
+- No use of reserved wireless GPIO.
+- No claim of flight readiness based only on compilation.
+
+ERROR HANDLING
+
+Avoid exceptions in firmware.
+
+Use explicit result types or status codes.
+
+Every driver operation should distinguish:
+
+- Success
+- Timeout
+- Invalid response
+- Bus failure
+- Device not present
+- Invalid configuration
+- Stale data
+- Internal fault
+
+Record counters.
+
+Do not print an error endlessly at high frequency.
+
+Use rate-limited fault reporting.
+
+REQUIRED DIAGRAMS
+
+Before coding, produce Mermaid diagrams for:
+
+1. Overall software architecture
+2. Hardware and bus architecture
+3. Core 0 versus Core 1 allocation
+4. Flight-loop data path
+5. Inter-task communication
+6. Driver dependency structure
+7. HTTP request flow
+8. Logging data flow
+9. Arming state machine
+10. Flight-mode state machine
+11. Assistance/control-authority transitions
+12. Startup sequence
+13. Incremental development roadmap
+
+TASK TABLE
+
+Produce a table containing:
+
+- Task name
+- Responsibility
+- Core
+- Affinity mask
+- Priority
+- Stack size estimate
+- Trigger
+- Expected rate
+- Worst-case execution target
+- Inputs
+- Outputs
+- Queue capacity
+- Blocking allowed?
+- Dynamic allocation allowed?
+- Failure behavior
+- Watchdog heartbeat requirement
+
+RISK REGISTER
+
+Include at minimum:
+
+- Native replacement of madflight increases software scope
+- Counterfeit or incomplete MPU-9250
+- IMU vibration
+- Core-affinity mistakes
+- FreeRTOS RP2350 port version mismatch
+- CYW43/lwIP initialization problems
+- Wi-Fi and ELRS coexistence
+- Servo-current brownout
+- Ground bounce
+- Flash-write/XIP interruption
+- SD-card latency
+- PWM slice conflicts
+- Stabilization sign reversal
+- Tail-heavy flying wing
+- RC failsafe behavior
+- Controller oscillation
+- GPS quality
+- Prop-wash barometer error
+- Insufficient testing before autonomy
+
+For each risk provide:
+
+- Cause
+- Effect
+- Detection
+- Prevention
+- Mitigation
+- Verification test
+- Development phase where it is addressed
+
+QUESTIONS TO ASK BEFORE CODING
+
+After reading the document and repository, ask only unresolved questions.
+
+At minimum determine:
+
+1. Do I want pure C, or C++17 using Pico SDK C libraries?
+
+Recommended default:
+C++17 with native Pico SDK APIs.
+
+2. Which operating system is VS Code running on?
+
+Likely choices:
+Windows 10/11, Linux or macOS.
+
+3. Is the official Raspberry Pi Pico VS Code extension already installed and working?
+
+4. Is a Raspberry Pi Debug Probe available?
+
+5. Should dependencies be project-local Git submodules or use extension-managed installs?
+
+Recommended:
+Pinned project-local Git submodules for reproducibility.
+
+6. Should Wi-Fi be disabled whenever the aircraft is armed?
+
+Recommended:
+Yes.
+
+7. Should the initial network mode be access point only?
+
+Recommended:
+Yes.
+
+8. Should the HTTP server support in-flight telemetry?
+
+Recommended:
+No for the first flight-capable version.
+
+9. Should the SD card be installed from the start or after manual actuator control works?
+
+Recommended:
+After manual control works but before assisted flight testing.
+
+10. Is the initial GPS protocol NMEA acceptable?
+
+Recommended:
+Yes, with architecture prepared for UBX.
+
+11. What is the desired first assisted mode?
+
+Recommended:
+Rate damping, followed by attitude assistance.
+
+12. Which autonomous capability is desired first?
+
+Choices:
+Heading hold, altitude hold, return-to-launch or waypoints.
+
+Recommended:
+Altitude hold and heading hold before return-to-launch.
+
+13. Should firmware updates eventually be supported over Wi-Fi?
+
+Recommended:
+Architect flash partitions for it, but do not implement OTA initially.
+
+14. Should configuration be stored only in internal flash or mirrored to SD?
+
+Recommended:
+Primary validated flash storage, optional SD backup/export.
+
+15. Should the web UI require a password?
+
+Recommended:
+Yes.
+
+16. Is a current sensor planned on GP27?
+
+17. Is an airspeed sensor planned?
+
+18. What exact servo pulse limits and ESC PWM frequency are desired?
+
+19. What physical action should enter maintenance mode?
+
+Recommended examples:
+A boot-time jumper, a specific RC switch while disarmed, or a CLI command allowed only immediately after boot.
+
+20. Is a Raspberry Pi Pico 2 W already running any existing native SDK project that should be preserved?
+
+For every question:
+
+- Explain why it matters.
+- Give a recommended default.
+- Do not ask questions already answered by the source document.
+
+FIRST RESPONSE FORMAT
+
+Your first response must contain:
+
+1. What you learned from the hardware document
+2. What you learned from the repository
+3. Differences between the document’s Arduino/madflight approach and the native Pico SDK approach
+4. Unresolved questions with recommended defaults
+5. Recommended toolchain
+6. Recommended FreeRTOS architecture
+7. Core 0/Core 1 task allocation
+8. Task table
+9. Software-module architecture
+10. Repository tree
+11. Mermaid diagrams
+12. Parameter and configuration architecture
+13. HTTP architecture
+14. Logging architecture
+15. Control-mode and assistance architecture
+16. Incremental development roadmap
+17. Risk register
+18. Exact proposed scope for Phase 1
+19. Files that Phase 1 would create
+20. Phase 1 acceptance criteria
+
+Do not write the complete firmware in the first response.
+
+Do not create a giant main.cpp.
+
+Do not skip architecture and immediately produce drivers.
+
+Stop after the first response and wait for my answers and approval.
+
+WHEN CODING STARTS
+
+Work on one approved phase at a time.
+
+Before changing files:
+
+1. State the phase.
+2. State the exact acceptance criteria.
+3. List files to be created.
+4. List files to be modified.
+5. List hardware that may be connected.
+6. State safety precautions.
+
+After changing files:
+
+1. Show the resulting file tree.
+2. Explain the implementation.
+3. Show CMake configuration commands.
+4. Show build commands.
+5. Show flashing commands.
+6. Show debug commands.
+7. Show expected USB output.
+8. Show expected HTTP output where applicable.
+9. Show test commands.
+10. Report test results honestly.
+11. Report compiler warnings.
+12. Report memory use.
+13. Report unresolved problems.
+14. Provide the bench-test procedure.
+15. Stop before moving to another phase.
+
+Never say that code is flight-ready merely because:
+
+- It compiles
+- It flashes
+- Unit tests pass
+- Sensors return data
+- Servos move
+- The HTTP dashboard looks correct
+
+Flight readiness requires completion of the staged ground and flight-validation process.

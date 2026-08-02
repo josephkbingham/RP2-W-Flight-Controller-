@@ -1,0 +1,9 @@
+build/
+.cache/
+.vscode/.cortex-debug.peripherals.state.json
+*.uf2
+*.elf
+*.bin
+*.hex
+*.map
+

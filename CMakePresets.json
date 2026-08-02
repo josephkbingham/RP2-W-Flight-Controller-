@@ -1,0 +1,57 @@
+{
+  "version": 3,
+  "configurePresets": [
+    {
+      "name": "pico2w-base",
+      "hidden": true,
+      "generator": "Ninja",
+      "cacheVariables": {
+        "CMAKE_MAKE_PROGRAM": "$env{USERPROFILE}/AppData/Local/Microsoft/WinGet/Links/ninja.exe",
+        "PICO_BOARD": "pico2_w",
+        "PICO_SDK_PATH": "$env{USERPROFILE}/pico/pico-sdk",
+        "PICO_TOOLCHAIN_PATH": "C:/Program Files (x86)/GNU Arm Embedded Toolchain/10 2021.10/bin",
+        "picotool_DIR": "$env{USERPROFILE}/.pico-sdk/picotool/2.2.0-a4/picotool"
+      }
+    },
+    {
+      "name": "debug",
+      "displayName": "Pico 2 W Debug",
+      "inherits": "pico2w-base",
+      "binaryDir": "${sourceDir}/build/debug",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Debug"
+      }
+    },
+    {
+      "name": "release",
+      "displayName": "Pico 2 W Release",
+      "inherits": "pico2w-base",
+      "binaryDir": "${sourceDir}/build/release",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release"
+      }
+    }
+  ],
+  "buildPresets": [
+    { "name": "debug", "configurePreset": "debug" },
+    { "name": "release", "configurePreset": "release" },
+    {
+      "name": "flash",
+      "displayName": "Build and flash Pico 2 W (auto: USB, then SWD)",
+      "configurePreset": "debug",
+      "targets": ["flash"]
+    },
+    {
+      "name": "flash-usb",
+      "displayName": "Build and flash Pico 2 W (picotool, native USB)",
+      "configurePreset": "debug",
+      "targets": ["flash-usb"]
+    },
+    {
+      "name": "flash-swd",
+      "displayName": "Build and flash Pico 2 W (OpenOCD, Debug Probe SWD)",
+      "configurePreset": "debug",
+      "targets": ["flash-swd"]
+    }
+  ]
+}
