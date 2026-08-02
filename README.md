@@ -1,5 +1,8 @@
 # Pico 2 W ExpressLRS / CRSF reader
 
+> [!CAUTION]
+> This README and the C prototype below describe a preserved **legacy bench prototype**, not the approved GASB ONE wiring or production architecture. Its CRSF connection on GP4/GP5 conflicts with the approved elevon outputs, and its Debug Probe UART connection on GP0/GP1 conflicts with the approved CRSF UART0. **Do not wire or flash this prototype onto the GASB ONE hardware.** The repository is in Phase 0 architecture review; production firmware work starts only after owner approval. See `docs/ARCHITECTURE.md`.
+
 Pico SDK firmware for a Raspberry Pi Pico 2 W that:
 
 - receives RadioMaster RP3 ExpressLRS data on hardware UART1;
