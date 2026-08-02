@@ -16,16 +16,17 @@ This is the append-only human verification record. A phase pass is valid only wh
 - Resolved conflict: enforce corrected ELRS AETR with throttle channel 3 and yaw channel 4
 - Safety finding: current prototype UART/GPIO wiring conflicts with the approved board map and must not be used on hardware
 - Native prototype test: passed before Phase 0; retained as historical evidence only
-- Phase status: **AWAITING OWNER APPROVAL**
+- Phase architecture candidate: `bf8e875`
+- Phase status: **APPROVED**
 - Hardware anomalies: not applicable
-- Approval evidence/date: pending
+- Approval evidence/date: owner replied “approval” on 2026-08-02
 
 ### Owner approval checklist
 
-- [ ] Pin map and split power architecture accepted
-- [ ] Corrected AETR mapping accepted
-- [ ] Core/task/IPC/timing architecture accepted
-- [ ] State, safety, watchdog, HTTP, configuration, and logging policies accepted
-- [ ] Parameter defaults and measured-later items accepted
-- [ ] Risk register and verification ownership accepted
-- [ ] Phase order and exact Phase 1 scope accepted
+- [x] Pin map and split power architecture accepted
+- [x] Corrected AETR mapping accepted
+- [x] Core/task/IPC/timing architecture accepted
+- [x] State, safety, watchdog, HTTP, configuration, and logging policies accepted
+- [x] Parameter defaults and measured-later items accepted
+- [x] Risk register and verification ownership accepted
+- [x] Phase order and exact Phase 1 scope accepted
