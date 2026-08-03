@@ -49,6 +49,8 @@ This is the append-only human verification record. A phase pass is valid only wh
 - Prohibited Arduino dependency/symbol scan: passed
 - Hardware connected by implementation agent: none
 - Firmware flashed by implementation agent: none
+- Owner serial evidence: nine consecutive heartbeat samples reported Core 0 on core 0 and Core 1 on core 1; sequences advanced at approximately 1 Hz and 4 Hz respectively
+- Owner stack evidence: Core 0 high-water margin stable at 370 words (1,480 B); Core 1 stable at 481 words (1,924 B)
 - Known limitations: Phase 1 provides only USB build diagnostics and two static SMP heartbeat tasks; all I/O, sensors, state/safety services, CLI, networking, and actuators remain unimplemented
 - Phase status: **CANDIDATE — AWAITING OWNER HARDWARE VERIFICATION**
 
@@ -67,7 +69,7 @@ This is the append-only human verification record. A phase pass is valid only wh
 - [ ] OpenOCD SWD program/verify/reset succeeds
 - [ ] GDB stops at `main` and resumes if a Debug Probe is available
 - [ ] USB CDC banner fields match this candidate
-- [ ] Heartbeat reports Core 0 actual 0 and Core 1 actual 1 repeatedly
-- [ ] Both reported stack high-water values remain nonzero and stable
+- [x] Heartbeat reports Core 0 actual 0 and Core 1 actual 1 repeatedly
+- [x] Both reported stack high-water values remain nonzero and stable: 370 and 481 words respectively
 - [ ] Only the Pico 2 W, native USB, and optional SWD probe were connected; all external modules, actuator power, motor, and propeller remained disconnected
 - [ ] Anomalies and measured stack values are reported for this log
