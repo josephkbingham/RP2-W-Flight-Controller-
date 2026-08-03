@@ -57,7 +57,8 @@ This is the append-only human verification record. A phase pass is valid only wh
 - Probe isolation: Windows USB descriptor reports Debug Probe firmware 2.2.3 (`REV_0223`); update to the current official firmware and retest before treating the probe/cable/target SWD hardware as failed
 - SWD root cause: the Debug Probe `D` (SWD) and `U` (UART) connectors were reversed; wiring was corrected by the owner
 - Probe update: official Debug Probe firmware 2.3.1 installed and confirmed by Windows descriptor `REV_0231`
-- Debug connection retest: OpenOCD exposed its GDB/TCL/telnet ports and an Arm GDB client established a session; owner breakpoint/resume confirmation remains pending
+- Debug connection retest: OpenOCD exposed its GDB/TCL/telnet ports and an Arm GDB client established a session
+- GDB owner verification: debugger halted the RP2350, native USB CDC recovered after continue, and eleven consecutive post-resume samples retained correct core affinity/rates with unchanged 370/481-word stack margins
 - Known limitations: Phase 1 provides only USB build diagnostics and two static SMP heartbeat tasks; all I/O, sensors, state/safety services, CLI, networking, and actuators remain unimplemented
 - Phase status: **CANDIDATE — AWAITING OWNER HARDWARE VERIFICATION**
 
@@ -74,7 +75,7 @@ This is the append-only human verification record. A phase pass is valid only wh
 
 - [ ] UF2 BOOTSEL/native-USB flash succeeds
 - [ ] OpenOCD SWD program/verify/reset succeeds
-- [ ] GDB stops at `main` and resumes if a Debug Probe is available
+- [x] GDB stops at `main` and resumes; USB CDC and both heartbeat tasks recover after continue
 - [ ] USB CDC banner fields match this candidate
 - [x] Heartbeat reports Core 0 actual 0 and Core 1 actual 1 repeatedly
 - [x] Both reported stack high-water values remain nonzero and stable: 370 and 481 words respectively
