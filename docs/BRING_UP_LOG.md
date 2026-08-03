@@ -60,6 +60,7 @@ This is the append-only human verification record. A phase pass is valid only wh
 - Debug connection retest: OpenOCD exposed its GDB/TCL/telnet ports and an Arm GDB client established a session
 - GDB owner verification: debugger halted the RP2350, native USB CDC recovered after continue, and eleven consecutive post-resume samples retained correct core affinity/rates with unchanged 370/481-word stack margins
 - SWD flash owner verification: OpenOCD read DPIDR `0x4c013477`, examined both RP2350 Cortex-M33 cores, programmed the candidate ELF, reported `Verified OK`, reset the target, and completed cleanly at 5 MHz
+- Native USB flash verification: picotool forced BOOTSEL, loaded the candidate UF2 to 100%, verified flash to 100% with `OK`, and rebooted into the application
 - Known limitations: Phase 1 provides only USB build diagnostics and two static SMP heartbeat tasks; all I/O, sensors, state/safety services, CLI, networking, and actuators remain unimplemented
 - Phase status: **CANDIDATE — AWAITING OWNER HARDWARE VERIFICATION**
 
@@ -74,7 +75,7 @@ This is the append-only human verification record. A phase pass is valid only wh
 
 ### Owner hardware acceptance
 
-- [ ] UF2 BOOTSEL/native-USB flash succeeds
+- [x] UF2/native-USB picotool load, verify, and application reboot succeeds
 - [x] OpenOCD SWD program/verify/reset succeeds with both cores examined and image verified
 - [x] GDB stops at `main` and resumes; USB CDC and both heartbeat tasks recover after continue
 - [ ] USB CDC banner fields match this candidate
