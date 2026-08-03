@@ -90,4 +90,6 @@ cmake --build --preset flash       # try USB, then SWD
 
 The SWD target uses `interface/cmsis-dap.cfg`, `target/rp2350.cfg`, and 5000 kHz by default. Override `GASB_OPENOCD_ADAPTER_SPEED` at configure time if wiring requires it. Probe selection is optional and parameterized; no serial is committed.
 
+The `GASB: Debug RP2350 with Debug Probe` VS Code launch configuration obtains GDB and OpenOCD from the official Raspberry Pi Pico extension. It does not require `PICO_TOOLCHAIN_PATH` or `PICO_OPENOCD_PATH` to be inherited by the VS Code process. Build the Debug preset first, select that launch configuration in Run and Debug, and press F5.
+
 UF2 remains the recovery path: build Debug, hold BOOTSEL while connecting native USB, and copy `build/debug/gasb_one.uf2` to the `RPI-RP2` volume.

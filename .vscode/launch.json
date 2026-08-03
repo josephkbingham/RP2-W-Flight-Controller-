@@ -9,9 +9,9 @@
       "cwd": "${workspaceFolder}",
       "executable": "${workspaceFolder}/build/debug/gasb_one.elf",
       "device": "RP2350",
-      "gdbPath": "${env:PICO_TOOLCHAIN_PATH}/arm-none-eabi-gdb.exe",
-      "serverpath": "${env:PICO_OPENOCD_PATH}/openocd.exe",
-      "searchDir": ["${env:PICO_OPENOCD_PATH}/scripts"],
+      "gdbPath": "${command:raspberry-pi-pico.getGDBPath}",
+      "serverpath": "${command:raspberry-pi-pico.getOpenOCDRoot}/openocd.exe",
+      "searchDir": ["${command:raspberry-pi-pico.getOpenOCDRoot}/scripts"],
       "configFiles": [
         "interface/cmsis-dap.cfg",
         "${workspaceFolder}/cmake/openocd_gasb.cfg",
