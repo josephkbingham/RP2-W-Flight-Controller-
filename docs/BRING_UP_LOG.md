@@ -62,7 +62,8 @@ This is the append-only human verification record. A phase pass is valid only wh
 - SWD flash owner verification: OpenOCD read DPIDR `0x4c013477`, examined both RP2350 Cortex-M33 cores, programmed the candidate ELF, reported `Verified OK`, reset the target, and completed cleanly at 5 MHz
 - Native USB flash verification: picotool forced BOOTSEL, loaded the candidate UF2 to 100%, verified flash to 100% with `OK`, and rebooted into the application
 - Known limitations: Phase 1 provides only USB build diagnostics and two static SMP heartbeat tasks; all I/O, sensors, state/safety services, CLI, networking, and actuators remain unimplemented
-- Phase status: **CANDIDATE — AWAITING OWNER HARDWARE VERIFICATION**
+- Owner final confirmation: banner matched the candidate/board/platform, only allowed Phase 1 hardware was connected, and no unresolved anomalies remain
+- Phase status: **PASSED**
 
 ### Automated acceptance
 
@@ -78,8 +79,8 @@ This is the append-only human verification record. A phase pass is valid only wh
 - [x] UF2/native-USB picotool load, verify, and application reboot succeeds
 - [x] OpenOCD SWD program/verify/reset succeeds with both cores examined and image verified
 - [x] GDB stops at `main` and resumes; USB CDC and both heartbeat tasks recover after continue
-- [ ] USB CDC banner fields match this candidate
+- [x] USB CDC banner fields match candidate `4364805badf3 (clean)`, `pico2_w`, and `rp2350-arm-s`
 - [x] Heartbeat reports Core 0 actual 0 and Core 1 actual 1 repeatedly
 - [x] Both reported stack high-water values remain nonzero and stable: 370 and 481 words respectively
-- [ ] Only the Pico 2 W, native USB, and optional SWD probe were connected; all external modules, actuator power, motor, and propeller remained disconnected
-- [ ] Anomalies and measured stack values are reported for this log
+- [x] Only the Pico 2 W, native USB, and optional SWD probe were connected; all external modules, actuator power, motor, and propeller remained disconnected
+- [x] Anomalies and measured stack values are reported; reversed D/U wiring was corrected and no unresolved anomaly remains
