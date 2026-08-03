@@ -59,6 +59,7 @@ This is the append-only human verification record. A phase pass is valid only wh
 - Probe update: official Debug Probe firmware 2.3.1 installed and confirmed by Windows descriptor `REV_0231`
 - Debug connection retest: OpenOCD exposed its GDB/TCL/telnet ports and an Arm GDB client established a session
 - GDB owner verification: debugger halted the RP2350, native USB CDC recovered after continue, and eleven consecutive post-resume samples retained correct core affinity/rates with unchanged 370/481-word stack margins
+- SWD flash owner verification: OpenOCD read DPIDR `0x4c013477`, examined both RP2350 Cortex-M33 cores, programmed the candidate ELF, reported `Verified OK`, reset the target, and completed cleanly at 5 MHz
 - Known limitations: Phase 1 provides only USB build diagnostics and two static SMP heartbeat tasks; all I/O, sensors, state/safety services, CLI, networking, and actuators remain unimplemented
 - Phase status: **CANDIDATE — AWAITING OWNER HARDWARE VERIFICATION**
 
@@ -74,7 +75,7 @@ This is the append-only human verification record. A phase pass is valid only wh
 ### Owner hardware acceptance
 
 - [ ] UF2 BOOTSEL/native-USB flash succeeds
-- [ ] OpenOCD SWD program/verify/reset succeeds
+- [x] OpenOCD SWD program/verify/reset succeeds with both cores examined and image verified
 - [x] GDB stops at `main` and resumes; USB CDC and both heartbeat tasks recover after continue
 - [ ] USB CDC banner fields match this candidate
 - [x] Heartbeat reports Core 0 actual 0 and Core 1 actual 1 repeatedly
