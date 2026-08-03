@@ -61,6 +61,55 @@ Do not start Phase 2 until every applicable item is reported and recorded in `do
 
 Keep the RP3 receiver, GPS, barometer, IMU, SD card, battery, ESC, servos, motor, propeller, and every actuator-power rail disconnected. GP2, GP4, GP5, and GP7 are driven SIO-low with their PWM slices disabled; Phase 2 never produces pulses.
 
+### Candidate, build, and flash
+
+The current Phase 2 firmware candidate is commit `3f1f14786f61`. Build and flash that exact commit; the firmware banner must show the same commit with `(clean)`.
+
+```powershell
+cmake --preset debug
+cmake --build --preset debug
+cmake --build --preset flash-swd
+```
+
+Native USB/BOOTSEL flashing remains valid as an independent check. Reconnect the USB CDC monitor after either flash path.
+
+Expected initial output is equivalent to:
+
+```text
+GASB ONE
+phase:       2 - board health and maintenance mode
+git:         3f1f14786f61 (clean)
+board:       pico2_w
+platform:    rp2350-arm-s (Arm Cortex-M33)
+outputs:     GP2/GP4/GP5/GP7 SIO-low; PWM disabled; connect no actuators
+gasb_one: phase=2 board=pico2_w platform=rp2350-arm-s reset=<reason>
+safety: GP2 GP4 GP5 GP7 SIO-low; PWM disabled; no external actuator power permitted
+phase2: self-test passed; state=DISARMED; type help
+gasb>
+```
+
+### Ordered USB CLI check
+
+Run each command and retain the complete serial output for the log:
+
+```text
+help
+status
+health
+tasks
+config list
+config set watchdog.timeout_ms 1500
+maintenance on
+config set watchdog.timeout_ms 1500
+led test
+watchdog enable
+watchdog status
+watchdog disable
+watchdog test
+```
+
+`config set watchdog.timeout_ms 1500` must be rejected before maintenance and accepted after `maintenance on`. `watchdog test` intentionally resets the board; wait for the USB port to reappear, then run `status` and confirm `reset=WATCHDOG_TIMEOUT` and `state=DISARMED`.
+
 ### Owner checklist
 
 - [ ] Build Debug and Release from the exact committed Phase 2 candidate and record ELF/UF2 paths, warnings, and size reports.
