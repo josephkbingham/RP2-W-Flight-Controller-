@@ -55,6 +55,9 @@ This is the append-only human verification record. A phase pass is valid only wh
 - SWD rate isolation: the same connection failure occurred at 5,000, 1,000, and 100 kHz, ruling out adapter speed; target power, common ground, SWCLK/SWDIO routing, connector selection, and physical continuity remain to be checked
 - SWD target isolation: RP2350 OTP reports `DEBUG_DISABLE=0`, `SECURE_DEBUG_DISABLE=0`, and `SECURE_BOOT_ENABLE=0`; connection also failed in BOOTSEL ROM, ruling out GASB ONE/FreeRTOS and target security configuration
 - Probe isolation: Windows USB descriptor reports Debug Probe firmware 2.2.3 (`REV_0223`); update to the current official firmware and retest before treating the probe/cable/target SWD hardware as failed
+- SWD root cause: the Debug Probe `D` (SWD) and `U` (UART) connectors were reversed; wiring was corrected by the owner
+- Probe update: official Debug Probe firmware 2.3.1 installed and confirmed by Windows descriptor `REV_0231`
+- Debug connection retest: OpenOCD exposed its GDB/TCL/telnet ports and an Arm GDB client established a session; owner breakpoint/resume confirmation remains pending
 - Known limitations: Phase 1 provides only USB build diagnostics and two static SMP heartbeat tasks; all I/O, sensors, state/safety services, CLI, networking, and actuators remain unimplemented
 - Phase status: **CANDIDATE — AWAITING OWNER HARDWARE VERIFICATION**
 
