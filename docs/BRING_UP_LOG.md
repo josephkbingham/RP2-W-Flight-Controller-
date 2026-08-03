@@ -53,6 +53,8 @@ This is the append-only human verification record. A phase pass is valid only wh
 - Owner stack evidence: Core 0 high-water margin stable at 370 words (1,480 B); Core 1 stable at 481 words (1,924 B)
 - SWD diagnostic: Debug Probe enumerated successfully as CMSIS-DAPv2 (`VID:PID 2e8a:000c`), but OpenOCD could not read the RP2350 debug-port ID (`cannot read IDR`)
 - SWD rate isolation: the same connection failure occurred at 5,000, 1,000, and 100 kHz, ruling out adapter speed; target power, common ground, SWCLK/SWDIO routing, connector selection, and physical continuity remain to be checked
+- SWD target isolation: RP2350 OTP reports `DEBUG_DISABLE=0`, `SECURE_DEBUG_DISABLE=0`, and `SECURE_BOOT_ENABLE=0`; connection also failed in BOOTSEL ROM, ruling out GASB ONE/FreeRTOS and target security configuration
+- Probe isolation: Windows USB descriptor reports Debug Probe firmware 2.2.3 (`REV_0223`); update to the current official firmware and retest before treating the probe/cable/target SWD hardware as failed
 - Known limitations: Phase 1 provides only USB build diagnostics and two static SMP heartbeat tasks; all I/O, sensors, state/safety services, CLI, networking, and actuators remain unimplemented
 - Phase status: **CANDIDATE — AWAITING OWNER HARDWARE VERIFICATION**
 
