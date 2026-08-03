@@ -5,8 +5,10 @@
 #include "task.h"
 
 #include "app/Application.hpp"
+#include "platform/BoardPlatform.hpp"
 
 int main() {
+    gasb::platform::InitializeSafePins();
     stdio_init_all();
 
     if (!gasb::app::Application::CreateTasks()) {

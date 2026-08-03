@@ -1,6 +1,6 @@
 # GASB ONE Parameter Catalog
 
-Status: Phase 0 draft. Stable names and IDs become compatibility contracts when Phase 5 persistence is implemented.
+Status: Phase 2 implements a small volatile subset (`system.maintenance_timeout_s`, `watchdog.timeout_ms`, `watchdog.core0_heartbeat_max_ms`, and `led.enabled`) using these stable names. It is RAM-only until Phase 5 persistence; all other rows remain planned contracts.
 
 ## Registry rules
 

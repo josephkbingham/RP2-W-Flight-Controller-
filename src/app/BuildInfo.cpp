@@ -6,9 +6,11 @@
 
 namespace gasb::app {
 
+const char* BuildInfo::GitCommit() { return generated::kGitCommit; }
+
 void BuildInfo::Print() {
     std::printf("\nGASB ONE\n");
-    std::printf("phase:       1 - native toolchain and SMP skeleton\n");
+    std::printf("phase:       2 - board health and maintenance mode\n");
     std::printf("firmware:    %s\n", generated::kFirmwareVersion);
     std::printf("git:         %s (%s)\n", generated::kGitCommit, generated::kGitState);
     std::printf("pico-sdk:    %s\n", generated::kPicoSdkVersion);
@@ -19,7 +21,7 @@ void BuildInfo::Print() {
     std::printf("board:       %s\n", generated::kBoardTarget);
     std::printf("platform:    %s (Arm Cortex-M33)\n", generated::kPlatformTarget);
     std::printf("console:     USB CDC only; UART0=CRSF reserved, UART1=GPS reserved\n");
-    std::printf("outputs:     unconfigured; connect no actuators or external modules\n");
+    std::printf("outputs:     GP2/GP4/GP5/GP7 SIO-low; PWM disabled; connect no actuators\n");
 }
 
 }  // namespace gasb::app

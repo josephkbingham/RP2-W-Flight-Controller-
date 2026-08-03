@@ -51,3 +51,25 @@ The USB CDC port may disappear during a long GDB halt because TinyUSB is not ser
 - [ ] No receiver, sensor, actuator, battery, or propeller was connected.
 
 Do not start Phase 2 until every applicable item is reported and recorded in `docs/BRING_UP_LOG.md`.
+
+## Phase 2 — Board health and maintenance mode
+
+### Allowed hardware
+
+- Raspberry Pi Pico 2 W, native USB, and the official Debug Probe (optional).
+- One external status LED only: GP6 → 330 Ω resistor → LED anode; LED cathode → GND.
+
+Keep the RP3 receiver, GPS, barometer, IMU, SD card, battery, ESC, servos, motor, propeller, and every actuator-power rail disconnected. GP2, GP4, GP5, and GP7 are driven SIO-low with their PWM slices disabled; Phase 2 never produces pulses.
+
+### Owner checklist
+
+- [ ] Build Debug and Release from the exact committed Phase 2 candidate and record ELF/UF2 paths, warnings, and size reports.
+- [ ] Flash by native USB and by SWD; verify the normal USB CDC banner reports `phase=2`, `state=DISARMED`, and `outputs=GPIO_LOW pwm=DISABLED`.
+- [ ] Run `status`, `health`, and `tasks`. Confirm each task reports its expected and actual affinity mask, observed Core 0/Core 1 identity, and nonzero `stack_free` value.
+- [ ] Connect only the approved GP6 LED. Verify a short single pulse every second while `DISARMED`; run `maintenance on`, then verify a repeated triple-pulse pattern; run `led test` and verify the 5-second fast flash.
+- [ ] Run `config list`; confirm all values say `persistence=RAM_ONLY`. Confirm `config set watchdog.timeout_ms 1500` is rejected outside maintenance and accepted inside it; power-cycle and confirm the default is restored.
+- [ ] In maintenance, run `watchdog enable`, inspect `watchdog status`, then run `watchdog disable`. With the debugger halted, verify it does not reset while the watchdog is enabled (`debug_pause=ON`).
+- [ ] Last, in maintenance, run `watchdog test`. The board intentionally resets after the announced delay; after USB reconnects, `status` must report `reset=WATCHDOG_TIMEOUT` and `state=DISARMED`.
+- [ ] Confirm no actuator connector or power rail was connected and GP2/GP4/GP5/GP7 remained low (scope/logic analyzer if available).
+
+Record exact results, stack high-water values, LED observation, watchdog reset result, and anomalies in `docs/BRING_UP_LOG.md`. Do not tag or begin Phase 3 until the owner has confirmed every applicable item.

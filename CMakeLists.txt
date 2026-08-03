@@ -65,6 +65,7 @@ set(GASB_PROJECT_SOURCES
     src/main.cpp
     src/app/Application.cpp
     src/app/BuildInfo.cpp
+    src/platform/BoardPlatform.cpp
 )
 
 add_executable(gasb_one ${GASB_PROJECT_SOURCES})
@@ -79,6 +80,8 @@ gasb_apply_project_source_warnings(${GASB_PROJECT_SOURCES})
 
 target_link_libraries(gasb_one PRIVATE
     pico_stdlib
+    hardware_gpio
+    hardware_watchdog
     FreeRTOS-Kernel-Static
 )
 
