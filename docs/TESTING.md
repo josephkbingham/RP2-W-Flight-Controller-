@@ -1,5 +1,12 @@
 # GASB ONE Testing
 
+This document covers **how** tests are run and what counts as evidence. **What** is tested in each
+phase — and which checks are automated (`[A]`), semi-automated (`[S]`), or manual bench observation
+(`[M]`) — is defined ahead of time in [`PHASE_PLAN.md`](PHASE_PLAN.md).
+
+Only `[A]` items run headless with no hardware and no human judgement. Everything else needs the
+owner and the bench, and no amount of green `[A]` results substitutes for them.
+
 ## Native tests
 
 ```sh

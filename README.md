@@ -41,6 +41,27 @@ cmake --build --preset release
 
 Detailed setup, environment variables, outputs, flash/debug commands, and expected USB output are in [docs/BUILDING.md](docs/BUILDING.md) and [docs/BRING_UP.md](docs/BRING_UP.md).
 
+## Serial console
+
+The GASB ONE CLI is on the Pico 2 W's **own** native USB port (`2E8A:0009`) — currently `COM4`. The
+Debug Probe's UART port (`COM3`) is unwired by design and prints nothing. COM numbers move, so resolve
+the port by VID:PID:
+
+```powershell
+pwsh -File tools/gasb_serial.ps1 -Open
+```
+
+Full port, probe, and SWD details are in [docs/BUILDING.md](docs/BUILDING.md#host-ports-and-probe-identity).
+
+## Documentation
+
+Start at [docs/README.md](docs/README.md) — it indexes every document, says which one wins for each
+subject, and marks which files must never be hand-edited.
+
+- [docs/PHASE_PLAN.md](docs/PHASE_PLAN.md) — every phase's steps, automated tests, and owner checkboxes, defined ahead of time.
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — the approved design and the resolved source conflicts.
+- [docs/BRING_UP_LOG.md](docs/BRING_UP_LOG.md) — the append-only record of verified phases.
+
 ## Source authority
 
 `GASB_ONE_Stepwise_Codegen_Plan.md` supplies corrections and the gated phase sequence. The Rev3 DOCX remains the hardware source of truth, and `docs/TOOLCHAIN.txt` supplies the full software-engineering rules. Conflicts are documented in `docs/ARCHITECTURE.md`; they are never silently patched over.

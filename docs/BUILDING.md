@@ -47,6 +47,58 @@ Example ignored user preset shape:
 }
 ```
 
+## Host ports and probe identity
+
+Two Raspberry Pi USB devices are present on this bench, and each exposes a COM port. **Only one of
+them is the GASB ONE console.** Picking the wrong one produces a port that opens successfully and
+never prints anything.
+
+| Device | USB VID:PID | Windows COM | Use |
+|---|---|---|---|
+| Pico 2 W native USB CDC (`pico_stdio_usb`) | `2E8A:0009` interface 0 | **COM4** | **The GASB ONE CLI and boot banner.** This is the serial port for all bench work. |
+| Pico 2 W BOOTSEL mass storage | `2E8A:0003` | *(no COM)* | UF2 drag-and-drop recovery. |
+| Debug Probe CMSIS-DAP v2 | `2E8A:000C` interface 0 | *(no COM)* | **SWD.** OpenOCD/GDB flash and debug. Not a serial port. |
+| Debug Probe "U" UART bridge | `2E8A:000C` interface 1 | COM3 | **Unused by design — leave unwired.** Both RP2350 UARTs are allocated (UART0 = CRSF, UART1 = GPS), so no debug UART exists. Opening COM3 will show nothing forever. |
+
+Observed serial numbers on this bench (informational; nothing is hard-coded from them):
+
+- Debug Probe: `E6647C74037FB130`
+- Pico 2 W: `903AD22B0A0F5D8D`
+
+**COM numbers are not stable.** Windows reassigns them when a device enumerates on a different port.
+Resolve the console by VID:PID instead of trusting COM4:
+
+```powershell
+pwsh -File tools/gasb_serial.ps1          # print the resolved port
+pwsh -File tools/gasb_serial.ps1 -Open    # resolve and open a 115200 monitor
+```
+
+The same helper backs the `GASB: Serial Monitor` VS Code task, which needs no port argument. Use
+`GASB: Serial Monitor (choose port)` only when the automatic resolution cannot decide.
+
+### SWD is not a serial port
+
+SWD runs over the probe's CMSIS-DAP interface, not over a COM port. Its wiring is the Pico's 3-pin
+JST-SH edge connector — **SWCLK — GND — SWDIO** — into the probe's **"D"** port. With the jumper
+breakout: orange = SWCLK, black = GND, yellow = SWDIO. Reversing the probe's "D" and "U" connectors
+produces OpenOCD's `cannot read IDR`; that exact mistake cost a debugging session during Phase 1 and
+is recorded in `docs/BRING_UP_LOG.md`.
+
+OpenOCD listens on its standard host ports while a debug session is live: GDB `3333`, telnet `4444`,
+TCL `6666`. Cortex-Debug drives these for you through the `GASB: Debug RP2350 with Debug Probe`
+launch configuration.
+
+Set `GASB_DEBUG_PROBE_SERIAL` only if a second CMSIS-DAP probe is ever connected; with one probe
+attached OpenOCD selects it unambiguously. List connected probes with:
+
+```powershell
+Get-CimInstance Win32_PnPEntity | Where-Object { $_.DeviceID -match 'VID_2E8A' } |
+  Select-Object Name, DeviceID
+```
+
+Baud rate is irrelevant on a USB CDC port — the Pico ignores it — but tools require a value, so the
+project uses `115200` everywhere for consistency.
+
 ## Presets and commands
 
 ```sh

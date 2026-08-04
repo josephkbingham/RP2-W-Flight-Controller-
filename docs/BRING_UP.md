@@ -1,5 +1,17 @@
 # GASB ONE Bench Bring-Up
 
+This is the **expanded runbook for phases that are being or have been executed**: allowed hardware,
+exact commands, expected console output, and the checklist as it was actually run.
+
+The forward-looking plan for *every* phase — steps, automated tests, and owner checkboxes — is
+[`PHASE_PLAN.md`](PHASE_PLAN.md). A phase's section is expanded here from that plan when the phase
+starts; results go to [`BRING_UP_LOG.md`](BRING_UP_LOG.md). See [`README.md`](README.md) for how the
+documents relate.
+
+The USB CDC console is the Pico's own native USB port (`2E8A:0009`, currently `COM4`), resolved by
+`pwsh -File tools/gasb_serial.ps1`. The Debug Probe's UART port is unwired by design. See
+[`BUILDING.md`](BUILDING.md#host-ports-and-probe-identity).
+
 ## Phase 1 — Toolchain and SMP skeleton
 
 ### Allowed hardware
@@ -63,7 +75,8 @@ Keep the RP3 receiver, GPS, barometer, IMU, SD card, battery, ESC, servos, motor
 
 ### Candidate, build, and flash
 
-The current Phase 2 firmware candidate is commit `3f1f14786f61`. Build and flash that exact commit; the firmware banner must show the same commit with `(clean)`.
+Build and flash the current committed Phase 2 candidate. The firmware banner must report the same
+commit as the checked-out candidate and mark it `(clean)`.
 
 ```powershell
 cmake --preset debug
@@ -78,7 +91,7 @@ Expected initial output is equivalent to:
 ```text
 GASB ONE
 phase:       2 - board health and maintenance mode
-git:         3f1f14786f61 (clean)
+git:         <current Phase 2 candidate> (clean)
 board:       pico2_w
 platform:    rp2350-arm-s (Arm Cortex-M33)
 outputs:     GP2/GP4/GP5/GP7 SIO-low; PWM disabled; connect no actuators
@@ -105,10 +118,13 @@ led test
 watchdog enable
 watchdog status
 watchdog disable
+config set system.maintenance_timeout_s 30
+maintenance off
+maintenance on
 watchdog test
 ```
 
-`config set watchdog.timeout_ms 1500` must be rejected before maintenance and accepted after `maintenance on`. `watchdog test` intentionally resets the board; wait for the USB port to reappear, then run `status` and confirm `reset=WATCHDOG_TIMEOUT` and `state=DISARMED`.
+`config set watchdog.timeout_ms 1500` must be rejected before maintenance and accepted after `maintenance on`. Set `system.maintenance_timeout_s` to 30, leave the board untouched for 30 seconds, and confirm the console reports `notice: maintenance timeout expired; state=DISARMED`; `status` must then report `state=DISARMED`. Re-enter maintenance before `watchdog test`. The watchdog test intentionally resets the board; wait for the USB port to reappear, then run `status` and confirm `reset=WATCHDOG_TIMEOUT` and `state=DISARMED`.
 
 ### Owner checklist
 
@@ -118,6 +134,7 @@ watchdog test
 - [ ] Connect only the approved GP6 LED. Verify a short single pulse every second while `DISARMED`; run `maintenance on`, then verify a repeated triple-pulse pattern; run `led test` and verify the 5-second fast flash.
 - [ ] Run `config list`; confirm all values say `persistence=RAM_ONLY`. Confirm `config set watchdog.timeout_ms 1500` is rejected outside maintenance and accepted inside it; power-cycle and confirm the default is restored.
 - [ ] In maintenance, run `watchdog enable`, inspect `watchdog status`, then run `watchdog disable`. With the debugger halted, verify it does not reset while the watchdog is enabled (`debug_pause=ON`).
+- [ ] Set `system.maintenance_timeout_s` to 30, enter maintenance, make no further commands, and confirm it automatically returns to `DISARMED` after 30 seconds.
 - [ ] Last, in maintenance, run `watchdog test`. The board intentionally resets after the announced delay; after USB reconnects, `status` must report `reset=WATCHDOG_TIMEOUT` and `state=DISARMED`.
 - [ ] Confirm no actuator connector or power rail was connected and GP2/GP4/GP5/GP7 remained low (scope/logic analyzer if available).
 

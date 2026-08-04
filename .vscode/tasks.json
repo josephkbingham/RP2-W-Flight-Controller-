@@ -69,6 +69,16 @@
     },
     {
       "label": "GASB: Serial Monitor",
+      "detail": "Resolves the Pico 2 W USB CDC console by VID:PID (2E8A:0009); ignores the Debug Probe UART port.",
+      "type": "process",
+      "command": "pwsh",
+      "args": ["-NoProfile", "-File", "${workspaceFolder}/tools/gasb_serial.ps1", "-Open"],
+      "options": { "cwd": "${workspaceFolder}" },
+      "problemMatcher": []
+    },
+    {
+      "label": "GASB: Serial Monitor (choose port)",
+      "detail": "Fallback when automatic resolution cannot decide. COM4 is the Pico CDC console; COM3 is the unwired Debug Probe UART.",
       "type": "process",
       "command": "python",
       "args": ["-m", "serial.tools.miniterm", "${input:serialPort}", "115200"],
@@ -122,8 +132,8 @@
     {
       "id": "serialPort",
       "type": "promptString",
-      "description": "Pico 2 W native USB CDC port (for example COM7)",
-      "default": "COM7"
+      "description": "Pico 2 W native USB CDC port (2E8A:0009). NOT the Debug Probe UART port, which is unwired.",
+      "default": "COM4"
     }
   ]
 }

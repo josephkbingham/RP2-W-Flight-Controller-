@@ -136,12 +136,17 @@ GASB_ONE/
   third_party/
     pico-sdk/ FreeRTOS-Kernel/ Catch2/ [fatfs in Phase 15]
   docs/
-    ARCHITECTURE.md PARAMETERS.md RISK_REGISTER.md
+    README.md ARCHITECTURE.md PHASE_PLAN.md PARAMETERS.md RISK_REGISTER.md
     REQUIREMENTS_TRACEABILITY.md BRING_UP_LOG.md
     BUILDING.md BRING_UP.md HTTP_API.md LOG_FORMAT.md SAFETY.md TESTING.md
-    generated/GASB_ONE_Build_Guide_Rev3.md
+    generated/README.md generated/GASB_ONE_Build_Guide_Rev3.md
     generated/images/
 ```
+
+`docs/README.md` indexes every document, records which one is authoritative for each overlapping
+subject, and marks the source and generated files that must never be hand-edited. `docs/PHASE_PLAN.md`
+carries every phase's steps, automated verification, and owner checkboxes, plus the only crosswalk
+between this plan's phase numbers, `TOOLCHAIN.txt`'s phase numbers, and the Rev3 guide's bench stages.
 
 ## 9. Required diagrams
 
