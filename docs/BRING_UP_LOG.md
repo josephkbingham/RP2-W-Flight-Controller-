@@ -84,3 +84,36 @@ This is the append-only human verification record. A phase pass is valid only wh
 - [x] Both reported stack high-water values remain nonzero and stable: 370 and 481 words respectively
 - [x] Only the Pico 2 W, native USB, and optional SWD probe were connected; all external modules, actuator power, motor, and propeller remained disconnected
 - [x] Anomalies and measured stack values are reported; reversed D/U wiring was corrected and no unresolved anomaly remains
+
+## 2026-08-03 — Phase 2 board health and maintenance mode
+
+- Initial Phase 2 firmware candidate: `3f1f14786f61`; CLI, LED, protected RAM-parameter, watchdog, and safe-output checks were owner-run.
+- Final candidate: `ca6ea5ab4b7f (clean)`; includes the verified automatic maintenance-expiry correction from `50f9863` and the Phase 2 serial/documentation assets.
+- Target: `pico2_w`, `rp2350-arm-s`, Arm Cortex-M33; USB CDC only.
+- Windows Debug and Release builds: passed with zero project warnings; all required ELF, UF2, BIN, HEX, disassembly, linker-map, and size outputs were generated.
+- Debug memory: text 66,760 B; data 0 B; BSS 35,580 B; text+data 66,760 B.
+- Release memory: text 56,752 B; data 0 B; BSS 35,580 B; text+data 56,752 B.
+- WSL native CTest with AddressSanitizer/UndefinedBehaviorSanitizer: 8/8 passed, including the maintenance-expiry boundary and wrapping-timestamp test.
+- Console identification: Pico native USB CDC `VID:PID 2E8A:0009` on COM4; Debug Probe UART `VID:PID 2E8A:000C` on COM3 remains unwired by design.
+- Owner CLI evidence: `version`, `status`, `health`, `tasks`, and `help` responded on COM4; state was `DISARMED`, all outputs were reported `GPIO_LOW pwm=DISABLED`, and no Wi-Fi/actuator path was active.
+- LED owner evidence: GP6 showed the disarmed pulse, the repeated maintenance triple-pulse, and the bounded five-second fast LED test.
+- Parameter owner evidence: `watchdog.timeout_ms` was rejected outside maintenance, accepted as 1500 ms inside maintenance, and reported `persistence=RAM_ONLY`.
+- Watchdog owner confirmation: enable/disable, intentional watchdog reset, and post-reset `WATCHDOG_TIMEOUT` / `DISARMED` observation passed; no actuator or external power was connected.
+- Maintenance-expiry owner evidence on the final candidate: `system.maintenance_timeout_s=30`, followed by `maintenance on`, emitted `notice: maintenance timeout expired; state=DISARMED`; final `status` reported `state=DISARMED`, `state_seq=4`, and `build=ca6ea5ab4b7f`.
+- Final task/stack evidence on `ca6ea5ab4b7f`: Core0Startup `0x1` / core 0 / 1,445 words; Core1Service `0x2` / core 1 / 737 words; Watchdog 730 words; Health 912 words; Command 606 words; CLI 799 words. Every reported affinity matched its expected mask and every high-water margin was nonzero.
+- Known limitations: no receiver, sensor, network, actuator PWM, persistence, battery, motor, or flight-control function is implemented; this firmware is not flight-ready.
+- Phase status: **PASSED**
+
+### Automated acceptance
+
+- [x] Debug and Release target builds pass with warnings as errors and required output artifacts.
+- [x] Native ASan/UBSan CTest passes 8/8, including Phase 2 board/state/parameter/command/maintenance tests.
+- [x] Final firmware banner embeds `ca6ea5ab4b7f (clean)`.
+
+### Owner hardware acceptance
+
+- [x] Pico native USB CDC console identified separately from the unwired Debug Probe UART.
+- [x] Core affinity and all static-task stack high-water values observed on the final candidate.
+- [x] Disarmed, maintenance, and LED-test patterns observed on GP6 only.
+- [x] Protected RAM-parameter policy, watchdog enable/disable/reset, and maintenance auto-expiry verified.
+- [x] No receiver, sensor, battery, actuator rail, ESC, servo, motor, or propeller was connected; output pins remained inhibited.
