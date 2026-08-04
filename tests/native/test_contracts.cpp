@@ -7,6 +7,7 @@
 #include "utility/Snapshot.hpp"
 #include "board/BoardDefinition.hpp"
 #include "services/ParameterRegistry.hpp"
+#include "services/MaintenanceTimer.hpp"
 #include "services/SystemCommand.hpp"
 #include "services/SystemState.hpp"
 
@@ -60,6 +61,19 @@ TEST_CASE("Fixed system command queue counts overflow and supports FIFO") {
     REQUIRE(queue.TryPop().Value().kind == gasb::SystemCommandKind::EnterMaintenance);
     REQUIRE(queue.TryPop().Value().kind == gasb::SystemCommandKind::ExitMaintenance);
     REQUIRE_FALSE(queue.TryPop());
+}
+
+TEST_CASE("Maintenance timer expires safely and handles a wrapping millisecond counter") {
+    gasb::MaintenanceTimer timer{};
+    REQUIRE_FALSE(timer.Expired(50U, 30U));
+    timer.Enter(1'000U);
+    REQUIRE_FALSE(timer.Expired(30'999U, 30U));
+    REQUIRE(timer.Expired(31'000U, 30U));
+    timer.Exit();
+    REQUIRE_FALSE(timer.Expired(31'000U, 30U));
+
+    timer.Enter(0xFFFF'FFF0U);
+    REQUIRE(timer.Expired(29'984U, 30U));
 }
 
 TEST_CASE("Snapshot metadata is explicit and unit independent") {

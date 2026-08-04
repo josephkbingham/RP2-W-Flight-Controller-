@@ -17,6 +17,7 @@
 #include "board/BoardDefinition.hpp"
 #include "platform/BoardPlatform.hpp"
 #include "services/HealthRegistry.hpp"
+#include "services/MaintenanceTimer.hpp"
 #include "services/ParameterRegistry.hpp"
 #include "services/SystemCommand.hpp"
 #include "services/SystemState.hpp"
@@ -78,6 +79,7 @@ SystemStateMachine state_machine{};
 HealthRegistry health{};
 RamParameterRegistry parameters{};
 SystemCommandQueue<16U> command_queue{};
+MaintenanceTimer maintenance_timer{};
 
 [[nodiscard]] std::uint32_t NowMs() noexcept {
     return to_ms_since_boot(get_absolute_time());
@@ -96,6 +98,8 @@ void PrintStatus() {
     std::printf("safety: outputs=GPIO_LOW pwm=DISABLED esc=INHIBITED elevons=INHIBITED wifi=OFF\n");
     std::printf("commands: queued=%zu overflow=%" PRIu32 " rejected=%" PRIu32 "\n",
                 command_queue.Size(), command_queue.OverflowCount(), command_queue.RejectedCount());
+    std::printf("maintenance: %s timeout_s=%" PRIu32 "\n",
+                IsMaintenance() ? "ACTIVE" : "INACTIVE", parameters.Get(0U).Value());
 }
 
 void PrintHealth() {
@@ -170,6 +174,7 @@ void ProcessCommand(const SystemCommand& command) {
                 command_queue.RecordRejected();
                 std::printf("rejected: maintenance requires DISARMED\n");
             } else {
+                maintenance_timer.Enter(NowMs());
                 std::printf("ok: maintenance entered\n");
             }
             break;
@@ -180,6 +185,7 @@ void ProcessCommand(const SystemCommand& command) {
                 command_queue.RecordRejected();
                 std::printf("rejected: not in maintenance\n");
             } else {
+                maintenance_timer.Exit();
                 std::printf("ok: maintenance exited\n");
             }
             break;
@@ -439,6 +445,15 @@ void HealthTask(void*) {
     TickType_t last_wake = xTaskGetTickCount();
     while (true) {
         const std::uint32_t now = NowMs();
+        if (IsMaintenance() && maintenance_timer.Expired(now, parameters.Get(0U).Value())) {
+            const auto result = state_machine.Apply(StateRequest::ExitMaintenance);
+            if (result) {
+                maintenance_timer.Exit();
+                led_test_until_ms.store(0U, std::memory_order_release);
+                std::printf("notice: maintenance timeout expired; state=DISARMED\n");
+                PrintPrompt();
+            }
+        }
         const auto max_age = parameters.Get(2U).Value();
         health.Update(HealthComponent::Core0,
                       (now - core0_last_ms.load(std::memory_order_acquire)) <= max_age
