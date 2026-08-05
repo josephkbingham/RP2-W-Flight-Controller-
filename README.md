@@ -2,11 +2,11 @@
 
 Native Raspberry Pi Pico 2 W flight-controller firmware for a two-elevon flying wing.
 
-Current status: **Phase 2 candidate — disarmed board-health and USB maintenance services only.** It is not flight-ready and does not initialize any receiver, sensor, servo, ESC, or motor output.
+Current status: **Phase 3 owner-waived implementation — disarmed local HTTP maintenance services.** Several Phase 3 bench checks were explicitly waived, so this is not a full phase pass or flight-ready firmware. It does not initialize any receiver, sensor, servo, ESC, or motor output.
 
 ## Safety
 
-- For the Phase 2 candidate, an external GP6 status LED through a 330 Ω resistor is also permitted.
+- For the Phase 3 implementation, native USB, the optional Debug Probe, and an external GP6 status LED through a 330 Ω resistor are permitted.
 - Keep actuator power disconnected. GP2, GP4, GP5, and GP7 are held low with PWM disabled.
 - Leave the RP3, GPS, barometer, IMU, servos, ESC, motor, battery, and every actuator rail disconnected.
 - The propeller must not be fitted.

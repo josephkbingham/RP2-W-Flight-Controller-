@@ -30,7 +30,7 @@ No hardware assignment may be changed silently. A discovered conflict stops the 
 | Console/debug | USB CDC for CLI/logs; dedicated SWD pins for OpenOCD/GDB; Debug Probe UART left unwired |
 | RC | UART0 GP0/GP1, CRSF 420000 8N1, full duplex, corrected AETR mapping: roll 1, pitch 2, throttle 3, yaw 4, arm 5, mode 6 |
 | GPS | UART1 GP8/GP9, NMEA RMC/GGA at 9600 baud initially; parser boundary permits UBX later |
-| Network | WPA2 AP-only maintenance interface; no cloud; HTTP authenticated; Wi-Fi forced off when armed |
+| Network | WPA2 AP-only maintenance interface; no cloud; no web login; Wi-Fi forced off when armed |
 | Storage | Validated dual-slot internal-flash configuration; optional SD after manual control; no OTA implementation |
 | Estimation | Mahony quaternion AHRS; magnetometer correction only when an AK8963 is detected and healthy |
 | First assistance | Rate damping, then attitude assistance/FBWA; manual first flight precedes assisted flight |
@@ -270,7 +270,7 @@ sequenceDiagram
   participant Queue as SystemCommand queue
   participant Manager
   participant Hardware
-  Client->>HttpTask: bounded authenticated request
+  Client->>HttpTask: bounded local request
   HttpTask->>Validator: method/path/body
   Validator-->>HttpTask: typed command or error
   HttpTask->>Queue: enqueue with request ID
@@ -408,6 +408,22 @@ The HTTP API is versioned at `/api/v1`; read endpoints consume immutable snapsho
 ## 11. Startup, reset, and watchdog policy
 
 Before the scheduler, `main.cpp` captures reset reason, initializes minimal USB, validates the constexpr board map, places GP2/GP4/GP5 in safe inactive states, validates configuration, creates static RTOS objects, and starts the scheduler. CYW43/lwIP initialization occurs only from its documented Core 0 FreeRTOS context.
+
+Phase 3 makes that order concrete: `Core0StartupTask` completes the board self-test and publishes
+`DISARMED`; the pinned Core 0 `Http` task then calls `cyw43_arch_init()`. The SDK creates its static
+`async_context_task` (`Cyw43Worker`, priority 13) on the caller's Core 0 and starts the lwIP
+`LwipTcpip` task (priority 12), which the application immediately pins to Core 0. Only after both
+exist does the application enable WPA2 AP mode, start the two-lease DHCP server, create the bounded
+listener, and report Wi-Fi/HTTP healthy. The Phase 3 Core 1 liveness task is already active but has
+no dependency on network startup. AP shutdown closes both client slots and the listener, removes the
+DHCP PCB under the lwIP core lock, then disables the CYW43 AP interface.
+
+The pinned lwIP FreeRTOS port requires dynamic kernel allocation for its system mailboxes,
+semaphores, and TCP/IP task. It is therefore backed by a dedicated fixed 48 KiB `heap_4` arena;
+application tasks and CYW43 worker storage remain static, lwIP packet/protocol objects use the fixed
+`lwipopts.h` pools, and the application admits only two clients. Free-heap/minimum-heap telemetry and
+a fail-stop malloc hook make exhaustion observable. This is bounded allocation, not an unbounded
+post-startup heap.
 
 The watchdog pauses while either core is halted by a debugger. During normal execution it is fed only when the flight-loop heartbeat/output-commit sequence, RC service heartbeat, HealthTask Core 0 heartbeat, and required output health are current. Optional network, GPS, barometer, or logger failures do not independently force a reset.
 

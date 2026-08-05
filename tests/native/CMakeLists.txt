@@ -1,5 +1,6 @@
 add_executable(gasb_one_native_tests
     test_contracts.cpp
+    ../../src/web/WebAssets.cpp
 )
 
 target_link_libraries(gasb_one_native_tests PRIVATE

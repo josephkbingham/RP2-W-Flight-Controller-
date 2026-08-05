@@ -73,7 +73,7 @@ register, and traceability matrix. Approval recorded in `docs/BRING_UP_LOG.md`.
 Pinned submodules, CMake presets, warning policy, build metadata, static dual-core heartbeat tasks,
 USB CDC banner, UF2 + SWD flash paths, GDB halt/resume. Full result in `docs/BRING_UP_LOG.md`.
 
-## Phase 2 — Board definition, CLI, state machine, health — **CANDIDATE, awaiting owner bench verification**
+## Phase 2 — Board definition, CLI, state machine, health — **PASSED 2026-08-03** (`ca6ea5ab4b7f`)
 
 **Goal:** establish a safe disarmed maintenance foundation before any receiver, sensor, actuator,
 or network subsystem is connected.
@@ -99,32 +99,32 @@ a 330 Ω resistor. Nothing else; especially no actuator power, ESC, servo, motor
 
 **Automated verification**
 
-- [ ] `[A]` Board-map duplicate/reserved-pin and PWM-slice relationship assertions compile.
-- [ ] `[A]` State-machine test accepts only Phase 2 safe transitions and rejects arming.
-- [ ] `[A]` RAM parameter range and maintenance-policy tests pass.
-- [ ] `[A]` Fixed command queue FIFO/overflow tests pass.
-- [ ] `[A]` Maintenance expiry test covers the exact boundary and wrapping millisecond timestamp.
+- [x] `[A]` Board-map duplicate/reserved-pin and PWM-slice relationship assertions compile.
+- [x] `[A]` State-machine test accepts only Phase 2 safe transitions and rejects arming.
+- [x] `[A]` RAM parameter range and maintenance-policy tests pass.
+- [x] `[A]` Fixed command queue FIFO/overflow tests pass.
+- [x] `[A]` Maintenance expiry test covers the exact boundary and wrapping millisecond timestamp.
 
 **Owner bench checklist**
 
-- [ ] `[M]` `version`, `status`, `health`, and `tasks` report the candidate, `DISARMED`, valid
+- [x] `[M]` `version`, `status`, `health`, and `tasks` report the candidate, `DISARMED`, valid
   Core 0/Core 1 affinity, and nonzero stack margins.
-- [ ] `[M]` GP6 shows the disarmed, maintenance, and five-second LED-test patterns.
-- [ ] `[M]` Protected watchdog configuration is rejected outside maintenance and accepted inside;
+- [x] `[M]` GP6 shows the disarmed, maintenance, and five-second LED-test patterns.
+- [x] `[M]` Protected watchdog configuration is rejected outside maintenance and accepted inside;
   RAM-only values return to defaults after reboot.
-- [ ] `[M]` A 30-second `system.maintenance_timeout_s` expires to `DISARMED` without input.
-- [ ] `[M]` Watchdog enable/disable works; the intentional watchdog test resets and next boot reports
+- [x] `[M]` A 30-second `system.maintenance_timeout_s` expires to `DISARMED` without input.
+- [x] `[M]` Watchdog enable/disable works; the intentional watchdog test resets and next boot reports
   `WATCHDOG_TIMEOUT` / `DISARMED`.
-- [ ] `[M]` No actuator pin or rail is connected; GP2/GP4/GP5/GP7 stay low throughout.
+- [x] `[M]` No actuator pin or rail is connected; GP2/GP4/GP5/GP7 stay low throughout.
 
 **Exit gate:** all boxes ticked and the exact clean candidate commit, observed stack margins, reset
 reason, LED observation, and anomalies appended to `docs/BRING_UP_LOG.md`.
 
 ---
 
-## Phase 3 — HTTP maintenance server
+## Phase 3 — HTTP maintenance server — **OWNER-WAIVED EXIT 2026-08-04 — NOT A FULL PASS**
 
-**Goal:** an authenticated, bounded, AP-only maintenance web interface that can never become a
+**Goal:** a bounded, WPA2 AP-only maintenance web interface that can never become a
 flight-control link.
 
 **Hardware allowed:** Pico 2 W, native USB, optional Debug Probe, optional GP6 LED. Nothing else.
@@ -139,32 +139,34 @@ flight-control link.
 6. Add `GET /api/v1/status`, `/api/v1/health`, `/api/v1/tasks` reading immutable snapshots only.
 7. Add the Server-Sent Events stream, capped at 5 Hz, drop-on-slow-consumer, no back-pressure onto producers.
 8. Embed the static dashboard (HTML/CSS/JS compiled into flash, zero CDN/external references) under `web/`.
-9. Wire HTTP auth: every mutating route and the dashboard require the configured credential.
+9. Serve the read-only dashboard and diagnostics API without a second web-login prompt.
 10. Tie the Wi-Fi lifecycle to system state: AP permitted only in `DISARMED`/`MAINTENANCE`, forced down before `ARMED`; expose `wifi on/off` CLI for bench testing.
 11. Add Core 0 timing instrumentation so HTTP load's effect on the heartbeat is measurable and printed.
 12. Write `docs/HTTP_API.md` (endpoint, method, auth, request/response schema, error codes).
 
 **Automated verification**
 
-- [ ] `[A]` JSON writer unit tests: escaping, numeric formatting, buffer-exhaustion is reported as an error.
-- [ ] `[A]` HTTP request-parser unit tests against a static corpus: oversize request line, oversize header block, missing terminator, unsupported method, path traversal attempt, missing/incorrect auth.
-- [ ] `[A]` Route table test: every mutating route is marked auth-required and armed-rejecting.
-- [ ] `[A]` State-policy test: `ARMED` transition requests Wi-Fi shutdown before the transition completes.
+- [x] `[A]` JSON writer unit tests: escaping, numeric formatting, buffer-exhaustion is reported as an error.
+- [x] `[A]` HTTP request-parser unit tests against a static corpus: oversize request line, oversize header block, missing terminator, unsupported method, and path traversal attempt.
+- [x] `[A]` Route table test: all current endpoints are read-only; future mutations remain armed-rejecting.
+- [x] `[A]` State-policy test: `ARMED` transition requests Wi-Fi shutdown before the transition completes.
 
 **Owner bench checklist**
 
-- [ ] `[M]` Phone/laptop connects to the AP with WPA2 and receives a DHCP lease.
-- [ ] `[M]` Dashboard loads and live-updates with the device offline from the internet.
-- [ ] `[M]` Wrong or absent credential is rejected on the dashboard and on `/api/v1/*`.
-- [ ] `[S]` Two simultaneous clients work; a third is refused cleanly without crashing or leaking.
-- [ ] `[M]` `/api/v1/status`, `/health`, `/tasks` match the CLI `status`, `health`, `tasks` output for the same instant.
-- [ ] `[M]` SSE stream updates continuously and survives a client disconnect/reconnect.
-- [ ] `[M]` Under sustained HTTP + SSE load, the printed Core 0 heartbeat timing shows no degradation beyond the recorded budget.
-- [ ] `[M]` `wifi off` and a simulated arm both bring the AP down cleanly; the AP cannot be re-enabled while armed.
-- [ ] `[M]` Wi-Fi password never appears in `config list`, API output, or the serial log.
-- [ ] `[M]` GP2/GP4/GP5/GP7 still measure low throughout.
+- [x] `[M]` Phone/laptop connects to the AP with WPA2 and receives a DHCP lease.
+- [x] `[M]` Dashboard loads and live-updates with the device offline from the internet.
+- [x] `[M]` Dashboard and `/api/v1/*` load without a web username or password.
+- [x] `[S]` Two simultaneous clients work; a third is refused cleanly without crashing or leaking.
+- [x] `[M]` `/api/v1/status`, `/health`, `/tasks` match the CLI `status`, `health`, `tasks` output for the same instant.
+- [ ] `[M]` SSE stream updates continuously and survives a client disconnect/reconnect. **Owner-waived.**
+- [x] `[M]` Under sustained HTTP + SSE load, the printed Core 0 heartbeat timing shows no degradation beyond the recorded budget. Owner reported a passing five-minute run; numeric results were not supplied.
+- [x] `[M]` `wifi off` and a simulated arm both bring the AP down cleanly; the AP cannot be re-enabled while armed.
+- [ ] `[M]` Wi-Fi password never appears in `config list`, API output, or the serial log. **Owner-waived.**
+- [ ] `[M]` GP2/GP4/GP5/GP7 still measure low throughout. **Owner-waived.**
 
-**Exit gate:** every box ticked and logged. `docs/HTTP_API.md` committed.
+**Exit gate disposition:** the owner explicitly waived the remaining unchecked evidence on
+2026-08-04 and directed work to proceed to Phase 4. This is recorded as an owner-waived exit, not a
+Phase 3 pass. `docs/HTTP_API.md` is committed with the implementation.
 
 ---
 

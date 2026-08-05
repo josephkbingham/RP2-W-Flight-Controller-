@@ -118,13 +118,13 @@ PID ranges are frozen with the controller implementation because their dimension
 
 | ID | Name | Type | Default | Range/values | Units | Policy | Purpose |
 |---:|---|---|---:|---|---|---|---|
-| `0x0401` | `wifi.ap_enabled_in_maintenance` | bool | true | false/true | — | R/P | Allow local AP only in safe states |
-| `0x0402` | `wifi.reenable_after_disarm` | bool | true | false/true | — | R/P | Restore maintenance AP after disarm |
-| `0x0403` | `wifi.ap_ssid_suffix` | fixed string[16] | device ID | bounded printable | — | B/P | Device-specific SSID suffix |
-| `0x0404` | `wifi.ap_password` | secret string[64] | build-injected | WPA2 length 8–63 | — | B/P, redacted | WPA2 credential |
-| `0x0405` | `http.password` | secret string[64] | build-injected | 12–63 printable | — | B/P, redacted | UI authentication credential |
-| `0x0406` | `http.sse_hz` | u8 | 5 | 1–10 | Hz | R/P | Bounded dashboard update rate |
-| `0x0407` | `http.client_limit` | u8 | 2 | fixed at 2 initially | clients | B/P | Bound memory and CPU |
+| `0x0401` | `wifi.ap_enabled` | bool | true | false/true | — | R/P | Request local AP automatically at safe-state startup |
+| `0x0402` | `wifi.ap_channel` | u8 | 6 | 1–11 | channel | B/P | Fixed 2.4 GHz AP channel; maintenance-gated |
+| `0x0403` | `wifi.ap_ssid_suffix` | fixed string[16] | `SETUP` | 1–16 printable, no spaces | — | B/P | Appended to `GASB-ONE-` |
+| `0x0404` | `wifi.ap_password` | secret string[64] | `gasb-one-setup` | WPA2 length 8–63 | — | B/P, redacted | WPA2 credential; replace during bench setup |
+| `0x0406` | `http.sse_hz` | u8 | 5 | 1–5 | Hz | R/P | Bounded dashboard event rate |
+| `0x0407` | `http.request_timeout_ms` | u16 | 2000 | 250–5000 | ms | R/P | Incomplete request deadline |
+| — | HTTP client limit | compile-time | 2 | fixed at 2 | clients | compile-time | Bound request/response memory and CPU |
 | `0x0410` | `logging.enabled` | bool | false | false/true | — | R/P | False until optional Phase 15 hardware passes |
 | `0x0411` | `logging.flush_interval_ms` | u16 | 1000 | 100–5000 | ms | R/P | Bounded periodic flush |
 | `0x0412` | `logging.session_on_arm` | bool | true | false/true | — | R/P | New black-box session per arming event |

@@ -22,6 +22,9 @@ Put Ninja and CMake on `PATH`. Set these outside the repository or in an ignored
 - `PICO_TOOLCHAIN_PATH`: directory containing `arm-none-eabi-gcc` and `arm-none-eabi-gdb`.
 - `PICO_OPENOCD_PATH`: OpenOCD installation root or its executable directory.
 - `picotool_DIR`: directory containing the installed picotool CMake package when Pico SDK cannot discover it.
+- `pioasm_DIR`: optional directory containing the Pico SDK 2.2.0 `pioasmConfig.cmake` and executable;
+  needed for the first CYW43 build when no Windows host C++ compiler is installed. The official
+  Pico extension / `pico-sdk-tools` package supplies it.
 - `GASB_DEBUG_PROBE_SERIAL`: optional probe serial when more than one CMSIS-DAP probe is connected.
 - `GASB_SERIAL_PORT`: optional documentation/convenience value; VS Code prompts for the actual USB CDC port.
 

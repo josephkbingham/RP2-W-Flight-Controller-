@@ -117,3 +117,45 @@ This is the append-only human verification record. A phase pass is valid only wh
 - [x] Disarmed, maintenance, and LED-test patterns observed on GP6 only.
 - [x] Protected RAM-parameter policy, watchdog enable/disable/reset, and maintenance auto-expiry verified.
 - [x] No receiver, sensor, battery, actuator rail, ESC, servo, motor, or propeller was connected; output pins remained inhibited.
+
+## 2026-08-03 — Phase 3 HTTP maintenance implementation candidate
+
+- Candidate state: implementation working tree; clean candidate commit will be recorded after review.
+- Target: `pico2_w`, `rp2350-arm-s`, native Pico SDK 2.2.0, FreeRTOS SMP, lwIP `NO_SYS=0`.
+- Implemented: Core 0 CYW43/lwIP startup and affinity, WPA2 AP at `192.168.4.1`, bounded two-lease DHCP, two-client read-only HTTP server without a second web login, fixed request/response workspaces, parser limits, immutable maintenance snapshots, 5 Hz SSE, compiled offline dashboard, CLI Wi-Fi lifecycle, redacted RAM-only credentials, heap/HTTP/Core 0 timing telemetry, and `docs/HTTP_API.md`.
+- Windows Debug build: passed with zero project warnings; ELF/UF2/BIN/HEX/disassembly/MAP/size report generated.
+- Debug memory after the dashboard startup correction: text 409,636 B; data 0 B; BSS 149,180 B; text+data 409,636 B.
+- Windows Release build: passed with zero project warnings; all required artifacts generated.
+- Release memory after the dashboard startup correction: text 413,496 B; data 0 B; BSS 149,184 B; text+data 413,496 B.
+- Native ASan/UBSan CTest: 15/15 passed, including dashboard task-before-SSE ordering, JSON escaping/numeric/exhaustion, HTTP request traversal/limits, route safety, Wi-Fi armed-transition policy, secret string policy, and all Phase 2 regression contracts.
+- Prohibited Arduino dependency/symbol scan: passed as part of native CTest.
+- Build-host note: the first wireless build used the official Raspberry Pi `pico-sdk-tools` 2.2.0 Windows `pioasm` package because this host has no Windows C++ compiler; firmware still uses the repository-pinned SDK and Arm toolchain.
+- Hardware connected by implementation agent: none.
+- Firmware flashed by implementation agent: no.
+- Owner network evidence: two devices received DHCP leases `192.168.4.16` and `192.168.4.17`; DHCP requests were acknowledged without an observed delay. The dashboard, API, CLI comparison, task affinity, and 5 Hz event display were reported good on phone and PC.
+- Owner latency evidence: four direct dashboard requests completed in 45.089, 34.233, 19.522, and 20.632 ms. The initial multi-device dashboard delay was traced to task-fetch/SSE slot ordering; the corrected task-before-SSE build was flashed and reported working well.
+- Owner parser/client-limit evidence: `400`, `405`, `408`, `413`, and `429` responses were reported with the expected behavior. Captured `400` and `405` bodies were `bad_request` and `method_not_allowed` respectively.
+- Owner load/lifecycle evidence: a five-minute two-client load test and `wifi off`, `wifi on`, and `wifi arm-test` were reported passing. Numeric timing, heap, and stack results from that run were not supplied for this record.
+- Waiver: on 2026-08-04 the owner explicitly waived every remaining Phase 3 check and directed work to continue to Phase 4. Credential-redaction evidence, SSE disconnect/reconnect evidence, output-pin measurements, exact load maxima, and a clean post-commit firmware-banner observation therefore remain unverified.
+- Known limitations: bootstrap credentials are RAM-only and return after reboot until Phase 5 persistence exists. Phase 3 deliberately has no HTTP mutation or flight-control route.
+- Phase status: **OWNER-WAIVED EXIT — NOT A FULL PHASE PASS**.
+
+### Automated acceptance
+
+- [x] Debug and Release target builds pass with warnings as errors and all required artifacts.
+- [x] Native ASan/UBSan suite and no-Arduino scan pass.
+- [x] JSON writer reports exhaustion; parser corpus covers request-line/header capacity, terminator, method, and traversal failures.
+- [x] Route and state-policy invariants compile and pass natively.
+- [x] Password parameters are maintenance-gated and programmatic reads distinguish strings from numeric values; all render paths redact secrets.
+
+### Owner hardware acceptance
+
+- [x] AP WPA2 association and two-client DHCP leases owner-verified.
+- [x] Offline dashboard, API, and 5 Hz SSE display owner-verified against CLI snapshots.
+- [x] `400/405/408/413/429` limit responses owner-reported passing.
+- [x] Network task affinities/priorities and nonzero stack margins owner-reported good; exact values were not supplied.
+- [x] Five-minute two-client load owner-reported stable; maxima were not supplied.
+- [x] `wifi off`, `wifi on`, and `wifi arm-test` lifecycle owner-reported passing.
+- [ ] Wi-Fi secret absence from config/API/serial output — **owner-waived**.
+- [ ] SSE disconnect/reconnect behavior — **owner-waived**.
+- [ ] Only approved hardware connected and GP2/GP4/GP5/GP7 measured low — **owner-waived**.

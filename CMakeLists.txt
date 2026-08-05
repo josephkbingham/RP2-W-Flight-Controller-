@@ -65,7 +65,11 @@ set(GASB_PROJECT_SOURCES
     src/main.cpp
     src/app/Application.cpp
     src/app/BuildInfo.cpp
+    src/network/DhcpServer.cpp
+    src/network/NetworkDiagnostics.cpp
     src/platform/BoardPlatform.cpp
+    src/web/HttpServer.cpp
+    src/web/WebAssets.cpp
 )
 
 add_executable(gasb_one ${GASB_PROJECT_SOURCES})
@@ -83,12 +87,20 @@ target_link_libraries(gasb_one PRIVATE
     hardware_gpio
     hardware_watchdog
     FreeRTOS-Kernel-Static
+    FreeRTOS-Kernel-Heap4
+    pico_cyw43_arch_lwip_sys_freertos
 )
 
 target_compile_definitions(gasb_one PRIVATE
     PICO_STDIO_USB_CONNECT_WAIT_TIMEOUT_MS=2000
     PICO_STDIO_USB_ENABLE_RESET_VIA_BAUD_RATE=1
+    CYW43_TASK_PRIORITY=13
+    CYW43_TASK_STACK_SIZE=1024
 )
+
+# Capture bounded AP ingress evidence before the SDK copies a frame into an
+# lwIP pbuf. GNU ld's wrapper keeps the vendored Pico SDK submodule untouched.
+target_link_options(gasb_one PRIVATE "LINKER:--wrap=cyw43_cb_process_ethernet")
 
 get_filename_component(_gasb_toolchain_bin "${CMAKE_C_COMPILER}" DIRECTORY)
 find_program(GASB_SIZE_EXECUTABLE
