@@ -1,6 +1,6 @@
 # GASB ONE Requirements Traceability
 
-Status: Phase 1 candidate `4364805badf3` passed owner hardware verification. “Master” refers to `GASB_ONE_Stepwise_Codegen_Plan.md`; “Guide” refers to the Rev3 DOCX; “Toolchain” refers to `docs/TOOLCHAIN.txt`.
+Status: Phase 2 candidate `ca6ea5ab4b7f` passed owner hardware verification; Phase 3 is an automated candidate awaiting owner bench verification. “Master” refers to `GASB_ONE_Stepwise_Codegen_Plan.md`; “Guide” refers to the Rev3 DOCX; “Toolchain” refers to `docs/TOOLCHAIN.txt`.
 
 ## Source and correction ledger
 

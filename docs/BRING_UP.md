@@ -139,3 +139,58 @@ watchdog test
 - [ ] Confirm no actuator connector or power rail was connected and GP2/GP4/GP5/GP7 remained low (scope/logic analyzer if available).
 
 Record exact results, stack high-water values, LED observation, watchdog reset result, and anomalies in `docs/BRING_UP_LOG.md`. Do not tag or begin Phase 3 until the owner has confirmed every applicable item.
+
+## Phase 3 — Local HTTP maintenance server
+
+### Allowed hardware and safety
+
+- Pico 2 W and native USB; the official Debug Probe and the verified GP6 LED are optional.
+- Keep the receiver, sensors, battery, actuator rails, ESC, servos, motor, and propeller disconnected.
+- GP2/GP4/GP5/GP7 remain SIO-low with PWM disabled. HTTP has no actuator or flight-control route.
+- The AP and both network tasks are restricted to `DISARMED`/`MAINTENANCE` and Core 0.
+
+### Build, flash, and first connection
+
+Run the standing Debug, Release, native-test, and no-Arduino checks, then flash the exact clean
+Phase 3 candidate. If CMake needs to build the CYW43 PIO assembler on a Windows machine without a
+host C++ compiler, point `pioasm_DIR` to the official SDK 2.2.0 tools package supplied by the Pico
+extension.
+
+Expected console fields include:
+
+```text
+phase:       3 - local HTTP maintenance server
+network:     AP-only 192.168.4.1; WPA2; web auth off; forced off before arm
+phase3: self-test passed; state=DISARMED; AP startup=REQUESTED
+wifi: AP ON at 192.168.4.1 channel=6 auth=WPA2 http=ON web_auth=OFF wifi_password=REDACTED
+```
+
+For the first controlled bench connection, join `GASB-ONE-SETUP` with WPA2 password
+`gasb-one-setup`, then browse directly to `http://192.168.4.1`. There is no web login. Change the
+Wi-Fi password in maintenance as shown in `HTTP_API.md`; confirm `config list`, `config get`,
+`status`, API responses, and retained serial output never expose it.
+
+### Ordered checks
+
+1. Run `status`, `health`, and `tasks`. Confirm `Cyw43Worker` priority 13, `LwipTcpip` priority 12,
+   and `Http` priority 5 all report affinity mask `0x1`; every stack margin is nonzero.
+2. Confirm a phone/laptop receives a `192.168.4.x` DHCP lease and loads the dashboard with cellular,
+   Ethernet, and upstream Wi-Fi disconnected.
+3. Compare `/api/v1/status`, `/api/v1/health`, and `/api/v1/tasks` against CLI output at nearly the
+   same instant. Confirm SSE remains live at no more than 5 Hz and reconnects after disconnect.
+4. Use two browsers/clients concurrently. Hold both event streams open and confirm a third request
+   receives `429` without a reset, leak, or stale health transition.
+5. Send the parser-negative cases in `HTTP_API.md`: unsupported method, unsafe path, incomplete
+   request held beyond 2 seconds, and a 1024-byte request. Observe `405/400/408/413` respectively.
+6. Record `status` timing and heap fields at idle, then during five minutes of two-client HTTP + SSE
+   traffic. `core0_max_gap_us`, `http_max_request_us`, free heap, Core 1 heartbeat, and all stack
+   margins must remain bounded and stable; record the observed maxima.
+7. Run `wifi off`; confirm both clients disconnect and the SSID disappears. Run `wifi on`; confirm
+   DHCP/dashboard recovery. Run `wifi arm-test`; confirm the AP goes down while state remains
+   `DISARMED` and outputs remain inhibited. Wi-Fi cannot be enabled in a genuinely armed state once
+   Phase 14 introduces that transition.
+8. Measure GP2/GP4/GP5/GP7 low for the entire run.
+
+Record the exact candidate commit, Debug/Release sizes, task stack margins, heap minimum,
+Core 0 maximum gap, HTTP maximum request time, client-limit verdict, Wi-Fi-password redaction verdict,
+and all anomalies in `BRING_UP_LOG.md`. Do not begin Phase 4 until every Phase 3 item passes.

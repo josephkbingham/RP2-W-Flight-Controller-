@@ -5,7 +5,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/* Scheduler: deterministic 1 kHz tick, no tickless idle for the first aircraft. */
+/*
+ * Scheduler basics.  At 1 kHz, one tick is one millisecond, so
+ * pdMS_TO_TICKS(50) means 50 ticks on this target.  Tickless idle remains off
+ * in this phase to keep wake-up timing simple and directly observable while
+ * the real-time architecture is being brought up.
+ */
 #define configUSE_PREEMPTION 1
 #define configUSE_TICKLESS_IDLE 0
 #define configUSE_IDLE_HOOK 0
@@ -18,7 +23,11 @@
 #define configIDLE_SHOULD_YIELD 1
 #define configUSE_TIME_SLICING 1
 
-/* SMP and the exact RP2350 Arm non-TrustZone port requirements. */
+/*
+ * Symmetric multiprocessing (SMP): the RP2350 has two cores.  Task affinity is
+ * enabled so the application can make a clear Core 0 service / Core 1
+ * deterministic-work ownership boundary.  Core 0 runs the scheduler tick.
+ */
 #define configNUMBER_OF_CORES 2
 #define configNUM_CORES configNUMBER_OF_CORES
 #define configTICK_CORE 0
@@ -31,16 +40,23 @@
 #define configENABLE_FPU 1
 #define configMAX_SYSCALL_INTERRUPT_PRIORITY 16
 
-/* Static application allocation. Network pools are introduced and bounded later. */
+/*
+ * Application tasks stay static.  The official lwIP sys_arch port still needs
+ * the FreeRTOS allocator for bounded startup objects, so heap_4 is retained as
+ * a fixed 48 KiB arena.  "Dynamic allocation enabled" therefore does not mean
+ * arbitrary application allocation is permitted.
+ */
 #define configSUPPORT_STATIC_ALLOCATION 1
-#define configSUPPORT_DYNAMIC_ALLOCATION 0
+#define configSUPPORT_DYNAMIC_ALLOCATION 1
 #define configKERNEL_PROVIDED_STATIC_MEMORY 1
+#define configTOTAL_HEAP_SIZE (48U * 1024U)
 #define configSTACK_DEPTH_TYPE uint32_t
 #define configMESSAGE_BUFFER_LENGTH_TYPE size_t
 
-/* Synchronization and Pico SDK interoperation. */
+/* Synchronization and Pico SDK interoperation.  TLS slots are consumed by
+ * lwIP/Pico integration; do not lower this count without checking that port. */
 #define configUSE_MUTEXES 1
-#define configUSE_RECURSIVE_MUTEXES 0
+#define configUSE_RECURSIVE_MUTEXES 1
 #define configUSE_COUNTING_SEMAPHORES 1
 #define configUSE_QUEUE_SETS 0
 #define configQUEUE_REGISTRY_SIZE 16
@@ -52,16 +68,19 @@
 #define configSUPPORT_PICO_SYNC_INTEROP 1
 #define configSUPPORT_PICO_TIME_INTEROP 1
 
-/* Development diagnostics. */
+/* Development diagnostics.  A stack-overflow or allocator failure calls the
+ * hooks in Application.cpp, which deliberately panic instead of continuing in
+ * an unknown safety state. */
 #define configCHECK_FOR_STACK_OVERFLOW 2
-#define configUSE_MALLOC_FAILED_HOOK 0
+#define configUSE_MALLOC_FAILED_HOOK 1
 #define configUSE_TRACE_FACILITY 1
 #define configUSE_STATS_FORMATTING_FUNCTIONS 0
 #define configGENERATE_RUN_TIME_STATS 0
 #define configRECORD_STACK_HIGH_ADDRESS 1
 #define configASSERT(expression) assert(expression)
 
-/* Slow-service timers only; callbacks must never perform hardware I/O. */
+/* Slow-service timers only.  FreeRTOS timer callbacks run in a shared timer
+ * task, so callbacks must be quick and must never perform hardware I/O. */
 #define configUSE_TIMERS 1
 #define configTIMER_TASK_PRIORITY 3
 #define configTIMER_QUEUE_LENGTH 10
