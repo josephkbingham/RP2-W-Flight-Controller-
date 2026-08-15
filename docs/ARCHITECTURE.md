@@ -30,7 +30,7 @@ No hardware assignment may be changed silently. A discovered conflict stops the 
 | Console/debug | USB CDC for CLI/logs; dedicated SWD pins for OpenOCD/GDB; Debug Probe UART left unwired |
 | RC | UART0 GP0/GP1, CRSF 420000 8N1, full duplex, corrected AETR mapping: roll 1, pitch 2, throttle 3, yaw 4, arm 5, mode 6 |
 | GPS | UART1 GP8/GP9, NMEA RMC/GGA at 9600 baud initially; parser boundary permits UBX later |
-| Network | WPA2 AP-only maintenance interface; no cloud; HTTP authenticated; Wi-Fi forced off when armed |
+| Network | WPA2 AP-only maintenance interface; no cloud; no web login; Wi-Fi forced off when armed |
 | Storage | Validated dual-slot internal-flash configuration; optional SD after manual control; no OTA implementation |
 | Estimation | Mahony quaternion AHRS; magnetometer correction only when an AK8963 is detected and healthy |
 | First assistance | Rate damping, then attitude assistance/FBWA; manual first flight precedes assisted flight |
@@ -89,12 +89,12 @@ Dependencies point inward toward contracts; control code has no knowledge of bus
 | `LwipTcpipTask` | lwIP `NO_SYS=0` stack ownership | 0 / `0x1` | 12 | 1024 | Network mailbox | 5 ms CPU burst | CYW43 frames/socket requests → socket events | Fixed lwIP pools; documented blocking | Disable HTTP/Wi-Fi and report degraded health |
 | `BarometerTask` | BMP388 acquisition, compensation, filtering, health | 0 / `0x1` | 10 | 1024 | Timer / 50 Hz | 2 ms including bounded I2C | I2C0 → barometer snapshot | Single latest snapshot; 5 ms bus timeout; no heap | Mark stale/failed; mode-specific degradation |
 | `GpsTask` | Drain UART1, parse NMEA, publish fix/health | 0 / `0x1` | 9 | 1024 | UART notify / 1–5 Hz messages | 1 ms per batch | 512-byte ring → GPS snapshot | Bounded line 96 bytes; no heap | Mark stale/no-fix; position modes exit |
-| `BatteryTask` | ADC oversampling/filtering/alarms | 0 / `0x1` | 9 | 512 | Timer / 25 Hz | 250 us | ADC2 + calibration → battery snapshot/events | Single latest snapshot; no heap | Plausibility fault; critical policy handled by failsafe |
+| `BatteryTask` | ADC oversampling/filtering/alarms | 0 / `0x1` | 9 | 768 | Timer / 25 Hz | 250 us | ADC2 + calibration → battery snapshot/events | Single latest snapshot; no heap | Plausibility fault; critical policy handled by failsafe |
 | `HealthTask` | Aggregate driver/task/queue/timing health and Core 0 service liveness | 0 / `0x1` | 8 | 1024 | Timer / 10 Hz | 1 ms | health sources → aggregate snapshot/events | Fault queue 32; no heap | Missing heartbeat blocks watchdog feed/arming |
 | `CalibrationTask` | Run bounded calibration state machines outside Core 1 | 0 / `0x1` | 7 | 1536 | Command/sample notifications | 5 ms per step | command + copied samples → calibration result | Command queue 8; bounded waits; no post-arm allocation | Abort without overwriting prior data; report reason |
-| `ConfigurationTask` | Validate/publish parameters and coordinate disarmed flash saves | 0 / `0x1` | 7 | 1024 | Command events | 5 ms excluding flash | command queue → immutable config snapshot/reply | Command queue 16; flash may block only under SMP-safe procedure while disarmed | Reject/rollback; corruption blocks arming |
+| `ConfigurationTask` | Validate/publish parameters and coordinate disarmed flash saves | 0 / `0x1` | 7 | 1536 | Command events | 5 ms excluding flash | command queue → immutable config snapshot/reply | Command queue 16; flash may block only under SMP-safe procedure while disarmed | Reject/rollback; corruption blocks arming |
 | `LoggerTask` | Sole owner of optional SD/FatFs and log sessions | 0 / `0x1` | 6 | 1536 | Ring watermark/periodic flush | 20 ms bounded SD wait | 64 KiB record ring → SD | Bounded blocks/pools; allocation only before arm if required | Drop/count or disable logging; flight continues |
-| `HttpTask` | Authenticated bounded HTTP, JSON, assets, SSE | 0 / `0x1` | 5 | 2048 | Socket events / SSE 5 Hz | 10 ms CPU/request | snapshots + socket → command queue/replies | Two clients; 1024-byte request, 2048-byte response; bounded pools | Close client/disable server; never affects flight |
+| `HttpTask` | Bounded read-only HTTP, JSON, assets, SSE | 0 / `0x1` | 5 | 3584 | Socket events / SSE 1–5 Hz | 10 ms CPU/request | snapshots + socket → replies | Two clients; 1024-byte request, 3584-byte response; bounded pools | Close client/disable server; never affects flight |
 | `CliTask` | Bounded USB CDC line parser and Core 0 rendering | 0 / `0x1` | 4 | 1024 | USB input | 2 ms/command | 128-byte line + snapshots → command queue/text | Command line 128; response 2048; bounded USB wait | Drop/rate-limit output; flight continues |
 | `TimerServiceTask` | FreeRTOS software timers used only by slow services | SMP, affinity pinned to Core 0 if port supports it | 3 | 512 | Timer expiries | 200 us callback budget | timer list → task notifications | Static timer objects; callbacks never do I/O | Individual service becomes stale |
 | `IdleTask0/1` | Idle hooks and static stack monitoring only | 0/1 | 0 | 256 each | Idle | 50 us/hook | scheduler → counters | No blocking/allocation | Loss is detected through runtime/task health |
@@ -106,9 +106,11 @@ The flight loop runs AHRS at 1 kHz, rate control at 500–1000 Hz, attitude cont
 | Channel | Mechanism/capacity | Producer → consumer | Age/overflow behavior |
 |---|---|---|---|
 | IMU ready | Direct notification, coalescing count 1 plus IRQ/sample counters | GP22 ISR → `FlightLoopTask` | Count mismatch/deadline miss is a critical fault |
-| CRSF bytes | SPSC ring, 1024 bytes | UART0 ISR/DMA → `RcInputTask` | Drop newest, increment overflow; no partial snapshot publication |
+| CRSF RX bytes | SPSC ring, 1024 bytes | UART0 ISR → `RcInputTask` | Drop newest, increment overflow; no partial snapshot publication |
+| CRSF TX bytes | SPSC ring, 256 bytes | `RcInputTask` telemetry scheduler → UART0 ISR | Whole-frame admission; full ring drops/counts the complete frame, never a prefix |
 | GPS bytes | SPSC ring, 512 bytes | UART1 ISR → `GpsTask` | Drop malformed/overflowing line and resynchronize at `$` |
-| RC/GPS/baro/battery/config/health | One-element seqlock or overwrite mailbox per type | Owning task → consumers | Consumer checks sequence and phase-specific maximum age |
+| IMU/timing | Single-writer lock-free triple buffer, published at 25 Hz | `FlightLoopTask` → Core 0 diagnostics | Writer never waits; readers pin a stable buffer and check sample age |
+| RC/GPS/baro/battery/config/health | One-element protected snapshot or overwrite mailbox per type | Owning task → consumers | Consumer checks sequence and phase-specific maximum age |
 | System commands | Static queue, 16 entries | CLI/HTTP/RC policy → responsible manager | Reject when full and increment source/command counters |
 | Calibration commands | Static queue, 8 entries | CLI/HTTP → `CalibrationTask` | Reject when armed/busy/full; never replace active calibration |
 | Fault/events | Static queue, 32 entries | All tasks → `HealthTask`/logger | Rate-limit duplicate faults; retain counters even if event drops |
@@ -270,7 +272,7 @@ sequenceDiagram
   participant Queue as SystemCommand queue
   participant Manager
   participant Hardware
-  Client->>HttpTask: bounded authenticated request
+  Client->>HttpTask: bounded local request
   HttpTask->>Validator: method/path/body
   Validator-->>HttpTask: typed command or error
   HttpTask->>Queue: enqueue with request ID
@@ -408,6 +410,22 @@ The HTTP API is versioned at `/api/v1`; read endpoints consume immutable snapsho
 ## 11. Startup, reset, and watchdog policy
 
 Before the scheduler, `main.cpp` captures reset reason, initializes minimal USB, validates the constexpr board map, places GP2/GP4/GP5 in safe inactive states, validates configuration, creates static RTOS objects, and starts the scheduler. CYW43/lwIP initialization occurs only from its documented Core 0 FreeRTOS context.
+
+Phase 3 makes that order concrete: `Core0StartupTask` completes the board self-test and publishes
+`DISARMED`; the pinned Core 0 `Http` task then calls `cyw43_arch_init()`. The SDK creates its static
+`async_context_task` (`Cyw43Worker`, priority 13) on the caller's Core 0 and starts the lwIP
+`LwipTcpip` task (priority 12), which the application immediately pins to Core 0. Only after both
+exist does the application enable WPA2 AP mode, start the two-lease DHCP server, create the bounded
+listener, and report Wi-Fi/HTTP healthy. The Phase 3 Core 1 liveness task is already active but has
+no dependency on network startup. AP shutdown closes both client slots and the listener, removes the
+DHCP PCB under the lwIP core lock, then disables the CYW43 AP interface.
+
+The pinned lwIP FreeRTOS port requires dynamic kernel allocation for its system mailboxes,
+semaphores, and TCP/IP task. It is therefore backed by a dedicated fixed 48 KiB `heap_4` arena;
+application tasks and CYW43 worker storage remain static, lwIP packet/protocol objects use the fixed
+`lwipopts.h` pools, and the application admits only two clients. Free-heap/minimum-heap telemetry and
+a fail-stop malloc hook make exhaustion observable. This is bounded allocation, not an unbounded
+post-startup heap.
 
 The watchdog pauses while either core is halted by a debugger. During normal execution it is fed only when the flight-loop heartbeat/output-commit sequence, RC service heartbeat, HealthTask Core 0 heartbeat, and required output health are current. Optional network, GPS, barometer, or logger failures do not independently force a reset.
 

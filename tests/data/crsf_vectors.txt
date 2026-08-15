@@ -1,0 +1,7 @@
+# GASB ONE Phase 4 synthetic CRSF corpus (hex bytes)
+# Format: name | expected result | bytes
+channels_center | RC snapshot, all channels 992 ticks / 1500 us | c8 18 16 e0 03 1f f8 c0 07 3e f0 81 0f 7c e0 03 1f f8 c0 07 3e f0 81 0f 7c ad
+channels_center_bad_crc | reject and increment crc_errors | c8 18 16 e0 03 1f f8 c0 07 3e f0 81 0f 7c e0 03 1f f8 c0 07 3e f0 81 0f 7c ac
+link_statistics | RSSI -70/-72 dBm, LQ 98%, SNR -7 dB | c8 0c 14 46 48 62 f9 01 03 04 50 5a 05 7d
+bad_length | reject and increment length_errors | c8 01 16
+garbage_then_center | resynchronize and publish one RC snapshot | 00 55 aa c8 01 7f c8 18 16 e0 03 1f f8 c0 07 3e f0 81 0f 7c e0 03 1f f8 c0 07 3e f0 81 0f 7c ad

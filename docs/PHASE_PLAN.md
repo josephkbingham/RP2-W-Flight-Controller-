@@ -73,7 +73,7 @@ register, and traceability matrix. Approval recorded in `docs/BRING_UP_LOG.md`.
 Pinned submodules, CMake presets, warning policy, build metadata, static dual-core heartbeat tasks,
 USB CDC banner, UF2 + SWD flash paths, GDB halt/resume. Full result in `docs/BRING_UP_LOG.md`.
 
-## Phase 2 — Board definition, CLI, state machine, health — **CANDIDATE, awaiting owner bench verification**
+## Phase 2 — Board definition, CLI, state machine, health — **PASSED 2026-08-03** (`ca6ea5ab4b7f`)
 
 **Goal:** establish a safe disarmed maintenance foundation before any receiver, sensor, actuator,
 or network subsystem is connected.
@@ -99,32 +99,32 @@ a 330 Ω resistor. Nothing else; especially no actuator power, ESC, servo, motor
 
 **Automated verification**
 
-- [ ] `[A]` Board-map duplicate/reserved-pin and PWM-slice relationship assertions compile.
-- [ ] `[A]` State-machine test accepts only Phase 2 safe transitions and rejects arming.
-- [ ] `[A]` RAM parameter range and maintenance-policy tests pass.
-- [ ] `[A]` Fixed command queue FIFO/overflow tests pass.
-- [ ] `[A]` Maintenance expiry test covers the exact boundary and wrapping millisecond timestamp.
+- [x] `[A]` Board-map duplicate/reserved-pin and PWM-slice relationship assertions compile.
+- [x] `[A]` State-machine test accepts only Phase 2 safe transitions and rejects arming.
+- [x] `[A]` RAM parameter range and maintenance-policy tests pass.
+- [x] `[A]` Fixed command queue FIFO/overflow tests pass.
+- [x] `[A]` Maintenance expiry test covers the exact boundary and wrapping millisecond timestamp.
 
 **Owner bench checklist**
 
-- [ ] `[M]` `version`, `status`, `health`, and `tasks` report the candidate, `DISARMED`, valid
+- [x] `[M]` `version`, `status`, `health`, and `tasks` report the candidate, `DISARMED`, valid
   Core 0/Core 1 affinity, and nonzero stack margins.
-- [ ] `[M]` GP6 shows the disarmed, maintenance, and five-second LED-test patterns.
-- [ ] `[M]` Protected watchdog configuration is rejected outside maintenance and accepted inside;
+- [x] `[M]` GP6 shows the disarmed, maintenance, and five-second LED-test patterns.
+- [x] `[M]` Protected watchdog configuration is rejected outside maintenance and accepted inside;
   RAM-only values return to defaults after reboot.
-- [ ] `[M]` A 30-second `system.maintenance_timeout_s` expires to `DISARMED` without input.
-- [ ] `[M]` Watchdog enable/disable works; the intentional watchdog test resets and next boot reports
+- [x] `[M]` A 30-second `system.maintenance_timeout_s` expires to `DISARMED` without input.
+- [x] `[M]` Watchdog enable/disable works; the intentional watchdog test resets and next boot reports
   `WATCHDOG_TIMEOUT` / `DISARMED`.
-- [ ] `[M]` No actuator pin or rail is connected; GP2/GP4/GP5/GP7 stay low throughout.
+- [x] `[M]` No actuator pin or rail is connected; GP2/GP4/GP5/GP7 stay low throughout.
 
 **Exit gate:** all boxes ticked and the exact clean candidate commit, observed stack margins, reset
 reason, LED observation, and anomalies appended to `docs/BRING_UP_LOG.md`.
 
 ---
 
-## Phase 3 — HTTP maintenance server
+## Phase 3 — HTTP maintenance server — **OWNER-WAIVED EXIT 2026-08-04 — NOT A FULL PASS**
 
-**Goal:** an authenticated, bounded, AP-only maintenance web interface that can never become a
+**Goal:** a bounded, WPA2 AP-only maintenance web interface that can never become a
 flight-control link.
 
 **Hardware allowed:** Pico 2 W, native USB, optional Debug Probe, optional GP6 LED. Nothing else.
@@ -139,36 +139,38 @@ flight-control link.
 6. Add `GET /api/v1/status`, `/api/v1/health`, `/api/v1/tasks` reading immutable snapshots only.
 7. Add the Server-Sent Events stream, capped at 5 Hz, drop-on-slow-consumer, no back-pressure onto producers.
 8. Embed the static dashboard (HTML/CSS/JS compiled into flash, zero CDN/external references) under `web/`.
-9. Wire HTTP auth: every mutating route and the dashboard require the configured credential.
+9. Serve the read-only dashboard and diagnostics API without a second web-login prompt.
 10. Tie the Wi-Fi lifecycle to system state: AP permitted only in `DISARMED`/`MAINTENANCE`, forced down before `ARMED`; expose `wifi on/off` CLI for bench testing.
 11. Add Core 0 timing instrumentation so HTTP load's effect on the heartbeat is measurable and printed.
 12. Write `docs/HTTP_API.md` (endpoint, method, auth, request/response schema, error codes).
 
 **Automated verification**
 
-- [ ] `[A]` JSON writer unit tests: escaping, numeric formatting, buffer-exhaustion is reported as an error.
-- [ ] `[A]` HTTP request-parser unit tests against a static corpus: oversize request line, oversize header block, missing terminator, unsupported method, path traversal attempt, missing/incorrect auth.
-- [ ] `[A]` Route table test: every mutating route is marked auth-required and armed-rejecting.
-- [ ] `[A]` State-policy test: `ARMED` transition requests Wi-Fi shutdown before the transition completes.
+- [x] `[A]` JSON writer unit tests: escaping, numeric formatting, buffer-exhaustion is reported as an error.
+- [x] `[A]` HTTP request-parser unit tests against a static corpus: oversize request line, oversize header block, missing terminator, unsupported method, and path traversal attempt.
+- [x] `[A]` Route table test: all current endpoints are read-only; future mutations remain armed-rejecting.
+- [x] `[A]` State-policy test: `ARMED` transition requests Wi-Fi shutdown before the transition completes.
 
 **Owner bench checklist**
 
-- [ ] `[M]` Phone/laptop connects to the AP with WPA2 and receives a DHCP lease.
-- [ ] `[M]` Dashboard loads and live-updates with the device offline from the internet.
-- [ ] `[M]` Wrong or absent credential is rejected on the dashboard and on `/api/v1/*`.
-- [ ] `[S]` Two simultaneous clients work; a third is refused cleanly without crashing or leaking.
-- [ ] `[M]` `/api/v1/status`, `/health`, `/tasks` match the CLI `status`, `health`, `tasks` output for the same instant.
-- [ ] `[M]` SSE stream updates continuously and survives a client disconnect/reconnect.
-- [ ] `[M]` Under sustained HTTP + SSE load, the printed Core 0 heartbeat timing shows no degradation beyond the recorded budget.
-- [ ] `[M]` `wifi off` and a simulated arm both bring the AP down cleanly; the AP cannot be re-enabled while armed.
-- [ ] `[M]` Wi-Fi password never appears in `config list`, API output, or the serial log.
-- [ ] `[M]` GP2/GP4/GP5/GP7 still measure low throughout.
+- [x] `[M]` Phone/laptop connects to the AP with WPA2 and receives a DHCP lease.
+- [x] `[M]` Dashboard loads and live-updates with the device offline from the internet.
+- [x] `[M]` Dashboard and `/api/v1/*` load without a web username or password.
+- [x] `[S]` Two simultaneous clients work; a third is refused cleanly without crashing or leaking.
+- [x] `[M]` `/api/v1/status`, `/health`, `/tasks` match the CLI `status`, `health`, `tasks` output for the same instant.
+- [ ] `[M]` SSE stream updates continuously and survives a client disconnect/reconnect. **Owner-waived.**
+- [x] `[M]` Under sustained HTTP + SSE load, the printed Core 0 heartbeat timing shows no degradation beyond the recorded budget. Owner reported a passing five-minute run; numeric results were not supplied.
+- [x] `[M]` `wifi off` and a simulated arm both bring the AP down cleanly; the AP cannot be re-enabled while armed.
+- [ ] `[M]` Wi-Fi password never appears in `config list`, API output, or the serial log. **Owner-waived.**
+- [ ] `[M]` GP2/GP4/GP5/GP7 still measure low throughout. **Owner-waived.**
 
-**Exit gate:** every box ticked and logged. `docs/HTTP_API.md` committed.
+**Exit gate disposition:** the owner explicitly waived the remaining unchecked evidence on
+2026-08-04 and directed work to proceed to Phase 4. This is recorded as an owner-waived exit, not a
+Phase 3 pass. `docs/HTTP_API.md` is committed with the implementation.
 
 ---
 
-## Phase 4 — CRSF RC input *(first external subsystem)*
+## Phase 4 — CRSF RC input *(first external subsystem)* — **OWNER-WAIVED EXIT — NOT A FULL PHASE PASS**
 
 **Goal:** validated 16-channel RC snapshots and link statistics, reported only — nothing acts on them yet.
 
@@ -196,30 +198,33 @@ flight-control link.
 
 **Automated verification**
 
-- [ ] `[A]` CRC-8 0xD5 vector tests.
-- [ ] `[A]` Bit-unpack tests at boundaries: 172, 992, 1811, all-min, all-max, alternating patterns.
-- [ ] `[A]` µs conversion tests: 172→987, 992→1500, 1811→2012.
-- [ ] `[A]` Framer corpus tests: good frames, bad CRC, truncated frame, bad length byte, garbage burst then valid frames (resync), back-to-back frames in one ring fill, frame split across two ring fills.
-- [ ] `[A]` No partial snapshot is ever published — asserted over the whole corpus.
-- [ ] `[A]` Channel-map, calibration, deadband, reversal, and range-rejection unit tests.
-- [ ] `[A]` Frame-age/link-loss timing test with an injected clock.
-- [ ] `[A]` Ring overflow test: producer outruns consumer, counter increments, no corruption.
+- [x] `[A]` CRC-8 0xD5 vector tests.
+- [x] `[A]` Bit-unpack tests at boundaries: 172, 992, 1811, all-min, all-max, alternating patterns.
+- [x] `[A]` µs conversion tests: 172→987, 992→1500, 1811→2012.
+- [x] `[A]` Framer corpus tests: good frames, bad CRC, truncated frame, bad length byte, garbage burst then valid frames (resync), back-to-back frames in one ring fill, frame split across two ring fills.
+- [x] `[A]` No partial snapshot is ever published — asserted over the whole corpus.
+- [x] `[A]` Channel-map, calibration, deadband, reversal, and range-rejection unit tests.
+- [x] `[A]` Frame-age/link-loss timing test with an injected clock.
+- [x] `[A]` Ring overflow test: producer outruns consumer, counter increments, no corruption.
 
 **Owner bench checklist**
 
-- [ ] `[M]` Every channel responds to its control on the handset.
-- [ ] `[M]` **Map check** — throttle moves ch3, roll ch1, pitch ch2, yaw ch4. If not, fix the EdgeTX model to AETR or set `rc.map.*` and record which was done.
-- [ ] `[M]` Roll and pitch arrive **unmixed**: one stick moves exactly one channel. No transmitter-side elevon mix.
-- [ ] `[M]` Arm switch toggles ch5 cleanly with no intermediate garbage.
-- [ ] `[M]` Sticks at rest read ≈1500 µs; throttle low reads ≈1000 µs.
-- [ ] `[M]` LQ and RSSI are plausible at 1 m and degrade sensibly as you walk away.
-- [ ] `[M]` Power off the transmitter: frame age grows, link-loss flag sets within `rc.timeout_ms`, error counters do **not** run away.
-- [ ] `[M]` Power the transmitter back on: link recovers, no stuck flag, no counter corruption.
-- [ ] `[S]` `tools/send_test_crsf.py` CRC-corrupt injection is rejected and counted on real hardware.
-- [ ] `[M]` `/api/v1/rc` and the dashboard card agree with CLI `rc`.
-- [ ] `[M]` Ten-minute continuous run: zero ring overflows, resync count stable.
+- [x] `[M]` Every mapped control responds to its control on the handset.
+- [x] `[M]` **Map check** — throttle moves ch3, roll ch1, pitch ch2, yaw ch4. If not, fix the EdgeTX model to AETR or set `rc.map.*` and record which was done.
+- [ ] `[M]` Roll and pitch arrive **unmixed**: one stick moves exactly one channel. No transmitter-side elevon mix. **Owner-waived.**
+- [x] `[M]` Arm switch toggles ch5 cleanly with no intermediate garbage.
+- [x] `[M]` Sticks at rest read ≈1500 µs; throttle low reads ≈1000 µs.
+- [ ] `[M]` LQ and RSSI are plausible at 1 m and degrade sensibly as you walk away. **Distance/degradation portion owner-waived.**
+- [x] `[M]` Power off the transmitter: frame age grows, link-loss flag sets within `rc.timeout_ms`, error counters do **not** run away.
+- [x] `[M]` Power the transmitter back on: link recovers, no stuck flag, no counter corruption.
+- [ ] `[S]` `tools/send_test_crsf.py` CRC-corrupt injection is rejected and counted on real hardware. **Owner-waived.**
+- [ ] `[M]` `/api/v1/rc` and the dashboard card agree with CLI `rc`. **Owner-waived.**
+- [ ] `[M]` Ten-minute continuous run on the final rebuilt image: zero ring overflows, resync count stable. **Owner-waived.**
 
 **Exit gate:** all boxes, plus the live channel map recorded verbatim in `docs/BRING_UP_LOG.md`.
+
+**Exit gate disposition:** on 2026-08-05 the owner explicitly waived every remaining Phase 4 check
+and authorized progression. This is an owner-waived exit, not a full Phase 4 pass.
 
 ---
 
@@ -243,23 +248,28 @@ flight-control link.
 
 **Automated verification**
 
-- [ ] `[A]` Record encode/decode round-trip for every parameter type.
-- [ ] `[A]` CRC/magic/version/length rejection tests, one field corrupted at a time.
-- [ ] `[A]` Newest-valid-wins selection across the revision-counter wrap.
-- [ ] `[A]` Unknown-ID and older-format-version migration tests.
-- [ ] `[A]` Flash-region layout assertion.
+- [x] `[A]` Record encode/decode round-trip for every parameter type.
+- [x] `[A]` CRC/magic/version/length rejection tests, one field corrupted at a time.
+- [x] `[A]` Newest-valid-wins selection across the revision-counter wrap.
+- [x] `[A]` Unknown-ID and older-format-version migration tests.
+- [x] `[A]` Flash-region layout assertion.
 
 **Owner bench checklist**
 
-- [ ] `[M]` `config set` → `config save` → power cycle → value persists.
-- [ ] `[M]` `config save` is rejected while armed (simulated arm).
-- [ ] `[S]` Corrupt slot A via the test hook → slot B recovers, fault is reported, value is correct.
-- [ ] `[S]` Corrupt slot B → slot A recovers, fault reported.
-- [ ] `[S]` Corrupt both → safe defaults load, fault reported, **arming blocked** until acknowledged.
-- [ ] `[M]` Interrupt power during a save (pull USB mid-write) → next boot loads the older valid slot, never a half-written one. Repeat 5×.
-- [ ] `[M]` `config list` shows correct `persistence=` state for every entry.
+- [x] `[M]` `config set` → `config save` → power cycle → value persists.
+- [x] `[M]` `config save` is rejected while armed (simulated arm).
+- [x] `[S]` Corrupt slot A via the test hook → slot B recovers, fault is reported, value is correct.
+- [x] `[S]` Corrupt slot B → slot A recovers, fault reported.
+- [x] `[S]` Corrupt both → safe defaults load, fault reported, **arming blocked** until acknowledged.
+- [ ] `[M]` Interrupt power during a save (pull USB mid-write) → next boot loads the older valid slot, never a half-written one. Repeat 5×. **Owner-waived.**
+- [x] `[M]` `config list` shows correct `persistence=` state for every entry.
 
 **Exit gate:** all boxes; the power-interrupt test repeated at least five times without a bad boot.
+
+**Exit gate disposition:** on 2026-08-07 the owner explicitly waived the five physical
+power-interruption repetitions and directed work to continue to Phase 6. Manual attempts completed
+the flash write before power removal, so this item is waived rather than passed. This is an
+owner-waived exit, not a full Phase 5 pass.
 
 ---
 
@@ -280,10 +290,10 @@ flight-control link.
 
 **Automated verification**
 
-- [ ] `[A]` Scale/offset maths, per-cell division, and threshold hysteresis unit tests.
-- [ ] `[A]` Calibration solver test: given a raw count and a claimed measured voltage, the produced scale reproduces it.
-- [ ] `[A]` Implausibility classifier tests: 0 V, over-range, stuck, noisy-but-valid.
-- [ ] `[A]` Filter step/settling test.
+- [x] `[A]` Scale/offset maths, per-cell division, and threshold hysteresis unit tests.
+- [x] `[A]` Calibration solver test: given a raw count and a claimed measured voltage, the produced scale reproduces it.
+- [x] `[A]` Implausibility classifier tests: 0 V, over-range, stuck, noisy-but-valid.
+- [x] `[A]` Filter step/settling test.
 
 **Owner bench checklist**
 
@@ -296,6 +306,10 @@ flight-control link.
 - [ ] `[M]` CLI `battery`, `/api/v1/battery`, and the dashboard card agree.
 
 **Exit gate:** ±0.1 V agreement demonstrated at two pack voltages and recorded.
+
+**Current disposition:** on 2026-08-08 the owner deferred the remaining Phase 6 hardware checks
+while the battery-divider circuit is being built and directed work to continue with GPS. Phase 6
+remains open; none of the unchecked owner items is waived or passed.
 
 ---
 
@@ -316,22 +330,30 @@ flight-control link.
 
 **Automated verification**
 
-- [ ] `[A]` Bosch compensation tested against datasheet reference coefficients and raw values.
-- [ ] `[A]` Pressure→relative-altitude conversion and zeroing tests.
-- [ ] `[A]` Plausibility gate tests including the jump-rate limiter.
-- [ ] `[A]` Fault state machine test: timeout → recovery attempt → `DEGRADED` → `FAILED`, with fake bus.
+- [x] `[A]` Bosch datasheet compensation equations tested against controlled coefficients/raw values; calibration-byte parsing is exercised through the fake bus.
+- [x] `[A]` Pressure→relative-altitude conversion and zeroing tests.
+- [x] `[A]` Plausibility gate tests including the jump-rate limiter.
+- [x] `[A]` Fault state machine test: timeout → recovery attempt → `DEGRADED` → `FAILED`, with fake bus.
 
 **Owner bench checklist**
 
-- [ ] `[M]` Reported pressure matches the local station pressure for your altitude (sanity, not precision).
-- [ ] `[M]` Stationary noise ≈ a few Pa RMS (guide expects ~3 Pa). Record the measured value.
-- [ ] `[M]` Raise the board ~1 m → relative altitude moves the right direction by roughly the right amount.
-- [ ] `[M]` Zeroing command sets relative altitude to 0.
-- [ ] `[M]` Unplug the sensor mid-run → health goes `DEGRADED`/`FAILED`, **no I2C lockup**, CLI/HTTP/heartbeats unaffected.
-- [ ] `[M]` Re-plug → recovers without a reboot.
-- [ ] `[M]` Confirm the I2C address actually used and whether the breakout carries pull-ups; record both.
+- [x] `[M]` Reported pressure matches the local station pressure for your altitude (sanity, not precision).
+- [x] `[M]` Stationary noise ≈ a few Pa RMS (guide expects ~3 Pa). Record the measured value.
+- [x] `[M]` Raise the board ~1 m → relative altitude moves the right direction by roughly the right amount.
+- [x] `[M]` Zeroing command sets relative altitude to 0.
+- [x] `[M]` Unplug the sensor mid-run → health goes `DEGRADED`/`FAILED`, **no I2C lockup**, CLI/HTTP/heartbeats unaffected.
+- [x] `[M]` Re-plug → recovers without a reboot.
+- [x] `[M]` Confirm the I2C address actually used and whether the breakout carries pull-ups; record both.
 
 **Exit gate:** measured noise figure and the address/pull-up finding recorded.
+
+**Current disposition:** **PHASE 7 PASSED on 2026-08-09.** The BMP388 driver, task, bounded I2C
+recovery, compensation, parameters/persistence, CLI/API/dashboard, health integration, and all four
+automated groups are complete. Native ASan/UBSan tests pass 54/54 and Debug/Release RP2350 builds
+pass with warnings as errors. Owner hardware checks passed pressure sanity, 1.18–1.19 Pa RMS
+stationary noise, zeroing, altitude direction/magnitude, live unplug isolation, no-reboot recovery,
+and CLI/API/dashboard agreement. The actual address is `0x77`, and the breakout has onboard I2C
+pull-ups. Phase 8 remains passed; Phase 9 is next.
 
 ---
 
@@ -352,22 +374,29 @@ flight-control link.
 
 **Automated verification**
 
-- [ ] `[A]` Checksum verification tests, including deliberately wrong checksums.
-- [ ] `[A]` RMC/GGA field-extraction tests, including empty fields, no-fix sentences, southern/western hemispheres, and altitude sign.
-- [ ] `[A]` Line-overflow, split-across-reads, and mid-sentence-garbage resync tests.
-- [ ] `[A]` Fuzz/property test over mutated NMEA: parser never reads out of bounds, never blocks, never publishes an invalid fix.
-- [ ] `[A]` Stale-detection test with an injected clock.
+- [x] `[A]` Checksum verification tests, including deliberately wrong checksums.
+- [x] `[A]` RMC/GGA field-extraction tests, including empty fields, no-fix sentences, southern/western hemispheres, and altitude sign.
+- [x] `[A]` Line-overflow, split-across-reads, and mid-sentence-garbage resync tests.
+- [x] `[A]` Fuzz/property test over mutated NMEA: parser never reads out of bounds, never blocks, never publishes an invalid fix.
+- [x] `[A]` Stale-detection test with an injected clock.
 
 **Owner bench checklist**
 
-- [ ] `[M]` Indoors: parser runs, sentence counters advance, no-fix state is clean and honest.
-- [ ] `[M]` Outdoors: valid fix acquired (a cold start may take several minutes — normal), coordinates match your actual location, satellite count and HDOP plausible.
-- [ ] `[M]` Walk ~50 m → position and ground speed track sensibly.
-- [ ] `[M]` Unplug the GPS → stale/no-fix reported; nothing else degrades; re-plug recovers.
-- [ ] `[M]` Run with the receiver absent entirely from boot → clean `NOT_PRESENT`, no boot delay.
-- [ ] `[M]` CLI `gps`, `/api/v1/gps`, and the dashboard agree.
+- [x] `[M]` Indoors: parser runs, sentence counters advance, no-fix state is clean and honest.
+- [x] `[M]` Outdoors: valid fix acquired (a cold start may take several minutes — normal), coordinates match your actual location, satellite count and HDOP plausible.
+- [x] `[M]` Walk ~50 m → position and ground speed track sensibly.
+- [x] `[M]` Unplug the GPS → stale/no-fix reported; nothing else degrades; re-plug recovers.
+- [x] `[M]` Run with the receiver absent entirely from boot → clean `NOT_PRESENT`, no boot delay.
+- [x] `[M]` CLI `gps`, `/api/v1/gps`, and the dashboard agree.
 
 **Exit gate:** an outdoor fix logged with coordinates, satellite count, and time-to-first-fix.
+
+**Current disposition:** **PHASE 8 PASSED on 2026-08-09.** Native ASan/UBSan tests and Debug/Release
+RP2350 builds pass. The owner passed live no-fix, outdoor-fix, movement, unplug/recovery,
+absent-at-boot, and CLI/API/dashboard agreement checks. After removing GPS power, the owner
+reported a short reacquisition; captured message/fix counters bound the estimated warm-start
+time-to-first-fix to approximately 8–20 seconds. Exact coordinates are intentionally excluded from
+the repository for privacy, but the owner confirmed that they matched the actual location.
 
 ---
 
@@ -389,20 +418,29 @@ flight-control link.
 
 **Automated verification**
 
-- [ ] `[A]` Frame encoder byte-exact tests for each sensor ID, including endianness and the altitude +1000 offset.
-- [ ] `[A]` Round-trip test: encode → decode with the Phase 4 parser → original values.
-- [ ] `[A]` Scheduler test: telemetry never exceeds its byte budget and never blocks the RX path.
+- [x] `[A]` Frame encoder byte-exact tests for each sensor ID, including endianness and the altitude +1000 offset.
+- [x] `[A]` Round-trip test: encode → decode with the Phase 4 parser → original values.
+- [x] `[A]` Scheduler test: telemetry never exceeds its byte budget and never blocks the RX path.
 
 **Owner bench checklist**
 
-- [ ] `[M]` EdgeTX discovers the sensors ("Discover new sensors" finds battery, GPS, flight mode).
-- [ ] `[M]` Handset pack voltage matches CLI `battery` within **0.1 V**.
-- [ ] `[M]` GPS coordinates appear on the handset once fixed and match `/api/v1/gps`.
-- [ ] `[M]` Flight-mode string on the handset tracks the actual mode.
-- [ ] `[M]` A handset low-voltage alarm configured against the received sensor actually fires.
-- [ ] `[M]` With telemetry running, Phase 4 RX counters stay clean — no added CRC errors or resyncs.
+- [x] `[M]` EdgeTX discovers the sensors ("Discover new sensors" finds battery, GPS, flight mode).
+- [ ] `[M]` Handset pack voltage matches CLI `battery` within **0.1 V**. **Owner-waived explicit side-by-side value record.**
+- [ ] `[M]` GPS coordinates appear on the handset once fixed and match `/api/v1/gps`. **Owner-waived explicit side-by-side value record.**
+- [x] `[M]` Flight-mode string on the handset tracks the actual mode.
+- [ ] `[M]` A handset low-voltage alarm configured against the received sensor actually fires. **Owner-waived.**
+- [x] `[M]` With telemetry running, Phase 4 RX counters stay clean — no added CRC errors or resyncs.
 
 **Exit gate:** a photo/record of the handset telemetry screen alongside the CLI values.
+
+**Exit gate disposition:** on 2026-08-14 the owner confirmed EdgeTX discovery of GPS and battery,
+confirmed the `DISARMED` flight-mode string, and ran telemetry continuously for approximately
+8.5 minutes. During that interval RC accepted 83,389 frames while CRC errors, length errors,
+resynchronizations, range rejections, and RX-ring overflows did not increase; telemetry queued and
+transmitted the same 38,306 bytes with every transport/error counter at zero. The owner then
+directed progression without supplying explicit side-by-side handset/API value records or the
+low-voltage alarm test. Those three items are waived, not passed. Phase status:
+**OWNER-WAIVED EXIT — NOT A FULL PHASE PASS.**
 
 ---
 
@@ -427,11 +465,11 @@ flight-control link.
 
 **Automated verification**
 
-- [ ] `[A]` Register-sequence tests against a fake SPI bus: init order, configuration values written, WHO_AM_I mismatch refuses to start.
-- [ ] `[A]` Burst-frame decode tests: sign, scaling to rad/s and m/s², temperature.
-- [ ] `[A]` AK8963 present/absent branch tests, including a pass-through read that returns the wrong ID.
-- [ ] `[A]` Sample validation tests: dt out of range, sequence gap, stale sample.
-- [ ] `[A]` Timing-statistics accumulator tests (WCET, jitter, deadline miss counting).
+- [x] `[A]` Register-sequence tests against a fake SPI bus: init order, configuration values written, WHO_AM_I mismatch refuses to start.
+- [x] `[A]` Burst-frame decode tests: sign, scaling to rad/s and m/s², temperature.
+- [x] `[A]` AK8963 present/absent branch tests, including a pass-through read that returns the wrong ID.
+- [x] `[A]` Sample validation tests: dt out of range, sequence gap, stale sample.
+- [x] `[A]` Timing-statistics accumulator tests (WCET, jitter, deadline miss counting).
 
 **Owner bench checklist**
 
@@ -444,6 +482,10 @@ flight-control link.
 - [ ] `[M]` GDB halt then resume → timing counters show the expected disturbance; clearing counters restores clean stats (this is expected behaviour, not a bug).
 
 **Exit gate:** the 30-minute run and the magnetometer verdict recorded. Do not proceed with any deadline miss unexplained.
+
+**Current disposition (2026-08-14): AUTOMATED IMPLEMENTATION CANDIDATE — OWNER MPU-9250 BENCH
+CHECKLIST PENDING.** The native ASan/UBSan suite passes 67/67 and the RP2350 Debug/Release builds
+pass with warnings as errors. No Phase 10 hardware result is claimed yet.
 
 ---
 

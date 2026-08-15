@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>GASB ONE Maintenance</title>
+  <link rel="stylesheet" href="/app.css">
+</head>
+<body>
+  <header><span class="mark">G1</span><div><h1>GASB ONE</h1><p>Local maintenance console</p></div><span id="live" class="pill">CONNECTING</span></header>
+  <main>
+    <section><h2>System</h2><dl id="status"><dt>State</dt><dd>—</dd></dl></section>
+    <section><h2>Health</h2><div id="health" class="grid"><p>Waiting for device…</p></div></section>
+    <section class="wide"><h2>Battery · GP28/ADC2</h2><dl id="battery"><dt>Status</dt><dd>WAITING</dd></dl></section>
+    <section class="wide"><h2>Barometer · BMP388 I2C0</h2><dl id="barometer"><dt>Sensor</dt><dd>WAITING</dd></dl></section>
+    <section class="wide"><h2>GPS · UART1 NMEA</h2><dl id="gps"><dt>Receiver</dt><dd>WAITING</dd></dl></section>
+    <section class="wide"><h2>IMU · MPU-9250 SPI0</h2><dl id="imu"><dt>Sensor</dt><dd>WAITING</dd></dl></section>
+    <section class="wide"><h2>CRSF radio · report only</h2><dl id="radio"><dt>Link</dt><dd>WAITING</dd></dl><div id="channels" class="channels"></div></section>
+    <section class="wide"><h2>Tasks &amp; timing</h2><div class="table"><table><thead><tr><th>Task</th><th>Core</th><th>Priority</th><th>Stack free</th></tr></thead><tbody id="tasks"></tbody></table></div></section>
+  </main>
+  <footer>AP-only · No internet dependency · Never a flight-control link</footer>
+  <script src="/app.js"></script>
+</body>
+</html>

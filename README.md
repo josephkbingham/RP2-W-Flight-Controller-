@@ -2,15 +2,15 @@
 
 Native Raspberry Pi Pico 2 W flight-controller firmware for a two-elevon flying wing.
 
-Current status: **Phase 2 candidate — disarmed board-health and USB maintenance services only.** It is not flight-ready and does not initialize any receiver, sensor, servo, ESC, or motor output.
+Current status: **Phase 10 MPU-9250 acquisition and the DRDY-driven flight-loop skeleton are an automated implementation candidate awaiting owner hardware tests.** Phases 7 and 8 passed; Phases 3, 4, 5, and 9 exited through explicit owner waivers rather than full passes. Phase 6's real-divider calibration remains deferred despite a successful 2.011 V bench-source telemetry check. This firmware is not flight-ready: RC arm/mode values have no side effects and no servo, ESC, motor, or flight-control output is initialized.
 
 ## Safety
 
-- For the Phase 2 candidate, an external GP6 status LED through a 330 Ω resistor is also permitted.
+- The current bench set permits the RP3 receiver on UART0 GP0/GP1, BMP388 on I2C0 GP20/GP21, NEO-6M on UART1 GP8/GP9, and MPU-9250 on SPI0 GP16–GP19 with DRDY on GP22. Keep IMU leads under 10 cm. The battery monitor may be connected only through the approved 10 kΩ/2.2 kΩ/100 nF divider to GP28/ADC2; a current-limited 0–3.3 V bench source may simulate the divider tap.
 - Keep actuator power disconnected. GP2, GP4, GP5, and GP7 are held low with PWM disabled.
-- Leave the RP3, GPS, barometer, IMU, servos, ESC, motor, battery, and every actuator rail disconnected.
+- Leave the SD card, servos, ESC, motor, propeller, and every actuator rail disconnected. Never connect pack voltage directly to GP28.
 - The propeller must not be fitted.
-- UART0 GP0/GP1 is reserved for future CRSF. UART1 GP8/GP9 is reserved for future GPS. Debug text uses USB CDC only.
+- UART0 GP0/GP1 is active for CRSF at 420000 8N1; UART1 GP8/GP9 is active for GPS NMEA at 9600 8N1; SPI0 GP16–GP19 and GP22 are dedicated to the IMU. Debug text uses USB CDC only.
 
 See [docs/SAFETY.md](docs/SAFETY.md) and the approved [architecture](docs/ARCHITECTURE.md) before hardware work.
 
