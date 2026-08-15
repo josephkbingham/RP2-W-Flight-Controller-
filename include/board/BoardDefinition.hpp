@@ -51,7 +51,8 @@ constexpr bool IsReserved(std::uint8_t pin) {
 
 constexpr bool AreUnique() {
     for (std::size_t index = 0; index < kAssignedPins.size(); ++index) {
-        if (IsReserved(kAssignedPins[index])) {
+        if (IsReserved(kAssignedPins[index]) ||
+            kAssignedPins[index] == kBatteryAdcPin) {
             return false;
         }
         for (std::size_t other = index + 1U; other < kAssignedPins.size(); ++other) {

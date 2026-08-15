@@ -22,6 +22,13 @@ enum class SystemCommandKind : std::uint8_t {
     WifiEnable,
     WifiDisable,
     WifiArmTest,
+    SetRcCalibration,
+    SaveConfiguration,
+    CorruptConfigurationA,
+    CorruptConfigurationB,
+    CorruptConfigurationBoth,
+    TestArmedConfigurationSave,
+    CalibrateBattery,
     Reboot,
 };
 
@@ -29,6 +36,7 @@ struct SystemCommand final {
     SystemCommandKind kind{SystemCommandKind::EnterMaintenance};
     std::uint8_t parameter_index{0U};
     std::uint32_t value{0U};
+    std::uint8_t sub_index{0U};
     std::array<char, 64U> text{};
 };
 
@@ -40,7 +48,7 @@ class SystemCommandQueue final {
     /*
      * This is a bounded single-producer/single-consumer ring buffer, not a
      * general replacement for a FreeRTOS queue.  The CLI task is currently
-     * the only producer and CommandTask the only consumer, so only one writer
+     * the only producer and ConfigurationTask the only consumer, so one writer
      * changes write_index_ and only one reader changes read_index_.  The atomic
      * count provides publication between them.
      *

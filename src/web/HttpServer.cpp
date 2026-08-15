@@ -66,7 +66,8 @@ void Close(ClientSlot& client) noexcept {
     std::size_t sent = 0U;
     while (sent < length) {
         const int result = lwip_send(socket, data + sent, length - sent, 0);
-        if (result <= 0) return false;
+        if (result <= 0)
+            return false;
         sent += static_cast<std::size_t>(result);
     }
     return true;
@@ -74,12 +75,12 @@ void Close(ClientSlot& client) noexcept {
 
 void SendErrorAndClose(ClientSlot& client, int code, const char* reason,
                        const char* detail) noexcept {
-    const int length = std::snprintf(
-        client.response.data(), client.response.size(),
-        "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n"
-        "Connection: close\r\nCache-Control: no-store\r\n\r\n"
-        "{\"error\":\"%s\"}",
-        code, reason, std::strlen(detail) + 12U, detail);
+    const int length =
+        std::snprintf(client.response.data(), client.response.size(),
+                      "HTTP/1.1 %d %s\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n"
+                      "Connection: close\r\nCache-Control: no-store\r\n\r\n"
+                      "{\"error\":\"%s\"}",
+                      code, reason, std::strlen(detail) + 12U, detail);
     if (length > 0 && static_cast<std::size_t>(length) < client.response.size()) {
         (void)SendExact(client.socket, client.response.data(), static_cast<std::size_t>(length));
     }
@@ -93,14 +94,16 @@ void SendErrorAndClose(ClientSlot& client, int code, const char* reason,
         "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
         asset.content_type, asset.size);
     if (header_length <= 0 || static_cast<std::size_t>(header_length) >= client.response.size() ||
-        !SendExact(client.socket, client.response.data(), static_cast<std::size_t>(header_length))) {
+        !SendExact(client.socket, client.response.data(),
+                   static_cast<std::size_t>(header_length))) {
         return false;
     }
     std::size_t offset = 0U;
     while (offset < asset.size) {
         const std::size_t remaining = asset.size - offset;
         const std::size_t chunk = remaining < kAssetChunk ? remaining : kAssetChunk;
-        if (!SendExact(client.socket, asset.data + offset, chunk)) return false;
+        if (!SendExact(client.socket, asset.data + offset, chunk))
+            return false;
         offset += chunk;
     }
     return true;
@@ -112,14 +115,16 @@ using JsonCallback = bool (*)(JsonWriter& json) noexcept;
     constexpr std::size_t kHeaderReserve = 256U;
     JsonWriter json(client.response.data() + kHeaderReserve,
                     client.response.size() - kHeaderReserve);
-    if (!callback(json) || !json.Ok()) return false;
+    if (!callback(json) || !json.Ok())
+        return false;
     const int header_length = std::snprintf(
         client.response.data(), kHeaderReserve,
         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n"
         "Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
         json.Size());
     return header_length > 0 && static_cast<std::size_t>(header_length) < kHeaderReserve &&
-           SendExact(client.socket, client.response.data(), static_cast<std::size_t>(header_length)) &&
+           SendExact(client.socket, client.response.data(),
+                     static_cast<std::size_t>(header_length)) &&
            SendExact(client.socket, json.Data(), json.Size());
 }
 
@@ -127,7 +132,8 @@ using JsonCallback = bool (*)(JsonWriter& json) noexcept;
     constexpr char kHeaders[] =
         "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-store\r\n"
         "Connection: keep-alive\r\nX-Accel-Buffering: no\r\n\r\n";
-    if (!SendExact(client.socket, kHeaders, sizeof(kHeaders) - 1U)) return false;
+    if (!SendExact(client.socket, kHeaders, sizeof(kHeaders) - 1U))
+        return false;
     client.event_stream = true;
     client.next_event_ms = now_ms;
     return true;
@@ -135,7 +141,8 @@ using JsonCallback = bool (*)(JsonWriter& json) noexcept;
 
 [[nodiscard]] bool SendEvent(ClientSlot& client, JsonCallback callback) noexcept {
     JsonWriter json(client.response.data(), client.response.size());
-    if (!callback(json) || !json.Ok()) return false;
+    if (!callback(json) || !json.Ok())
+        return false;
     return SendExact(client.socket, "data: ", 6U) &&
            SendExact(client.socket, json.Data(), json.Size()) &&
            SendExact(client.socket, "\n\n", 2U);
@@ -143,7 +150,8 @@ using JsonCallback = bool (*)(JsonWriter& json) noexcept;
 
 [[nodiscard]] int CreateListener() noexcept {
     const int listener = lwip_socket(AF_INET, SOCK_STREAM, 0);
-    if (listener < 0) return -1;
+    if (listener < 0)
+        return -1;
     int enabled = 1;
     (void)lwip_setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &enabled, sizeof(enabled));
     sockaddr_in address{};
@@ -159,9 +167,11 @@ using JsonCallback = bool (*)(JsonWriter& json) noexcept;
     return listener;
 }
 
-[[nodiscard]] ClientSlot* FreeClient(std::array<ClientSlot, HttpServer::kClientLimit>& clients) noexcept {
+[[nodiscard]] ClientSlot* FreeClient(
+    std::array<ClientSlot, HttpServer::kClientLimit>& clients) noexcept {
     for (auto& client : clients) {
-        if (client.socket < 0) return &client;
+        if (client.socket < 0)
+            return &client;
     }
     return nullptr;
 }
@@ -171,7 +181,8 @@ void AcceptClient(int listener, std::array<ClientSlot, HttpServer::kClientLimit>
     sockaddr_in address{};
     socklen_t length = sizeof(address);
     const int socket = lwip_accept(listener, reinterpret_cast<sockaddr*>(&address), &length);
-    if (socket < 0) return;
+    if (socket < 0)
+        return;
     if (lwip_fcntl(socket, F_SETFL, O_NONBLOCK) != 0) {
         (void)lwip_close(socket);
         return;
@@ -190,15 +201,16 @@ void AcceptClient(int listener, std::array<ClientSlot, HttpServer::kClientLimit>
 }
 
 [[nodiscard]] bool HeaderComplete(const ClientSlot& client) noexcept {
-    if (client.request_length < 4U) return false;
+    if (client.request_length < 4U)
+        return false;
     for (std::size_t index = 0U; index <= client.request_length - 4U; ++index) {
-        if (std::memcmp(client.request.data() + index, "\r\n\r\n", 4U) == 0) return true;
+        if (std::memcmp(client.request.data() + index, "\r\n\r\n", 4U) == 0)
+            return true;
     }
     return false;
 }
 
-void Dispatch(ClientSlot& client, const HttpServerContext& context,
-              std::uint32_t now_ms) noexcept {
+void Dispatch(ClientSlot& client, const HttpServerContext& context, std::uint32_t now_ms) noexcept {
     const auto parsed = HttpRequestParser::Parse(client.request.data(), client.request_length);
     if (!parsed) {
         switch (parsed.error) {
@@ -217,8 +229,8 @@ void Dispatch(ClientSlot& client, const HttpServerContext& context,
                 return;
         }
     }
-    const RouteDefinition* route = RouteTable::Find(parsed.request.method,
-                                                    parsed.request.path.data());
+    const RouteDefinition* route =
+        RouteTable::Find(parsed.request.method, parsed.request.path.data());
     if (route == nullptr) {
         SendErrorAndClose(client, 404, "Not Found", "not_found");
         return;
@@ -226,23 +238,55 @@ void Dispatch(ClientSlot& client, const HttpServerContext& context,
 
     bool sent = false;
     switch (route->id) {
-        case RouteId::Dashboard: sent = SendAsset(client, DashboardAsset()); break;
-        case RouteId::Css: sent = SendAsset(client, CssAsset()); break;
-        case RouteId::JavaScript: sent = SendAsset(client, JavaScriptAsset()); break;
-        case RouteId::Status: sent = SendJson(client, context.write_status); break;
-        case RouteId::Health: sent = SendJson(client, context.write_health); break;
-        case RouteId::Tasks: sent = SendJson(client, context.write_tasks); break;
+        case RouteId::Dashboard:
+            sent = SendAsset(client, DashboardAsset());
+            break;
+        case RouteId::Css:
+            sent = SendAsset(client, CssAsset());
+            break;
+        case RouteId::JavaScript:
+            sent = SendAsset(client, JavaScriptAsset());
+            break;
+        case RouteId::Status:
+            sent = SendJson(client, context.write_status);
+            break;
+        case RouteId::Health:
+            sent = SendJson(client, context.write_health);
+            break;
+        case RouteId::Tasks:
+            sent = SendJson(client, context.write_tasks);
+            break;
+        case RouteId::Rc:
+            sent = SendJson(client, context.write_rc);
+            break;
+        case RouteId::Telemetry:
+            sent = SendJson(client, context.write_telemetry);
+            break;
+        case RouteId::Battery:
+            sent = SendJson(client, context.write_battery);
+            break;
+        case RouteId::Barometer:
+            sent = SendJson(client, context.write_barometer);
+            break;
+        case RouteId::Gps:
+            sent = SendJson(client, context.write_gps);
+            break;
+        case RouteId::Imu:
+            sent = SendJson(client, context.write_imu);
+            break;
         case RouteId::Events:
-            if (StartEventStream(client, now_ms)) return;
+            if (StartEventStream(client, now_ms))
+                return;
             break;
     }
     (void)sent;
     Close(client);
 }
 
-void ServiceClient(ClientSlot& client, const HttpServerContext& context,
-                   std::uint32_t now_ms, std::uint32_t event_period_ms) noexcept {
-    if (client.socket < 0) return;
+void ServiceClient(ClientSlot& client, const HttpServerContext& context, std::uint32_t now_ms,
+                   std::uint32_t event_period_ms) noexcept {
+    if (client.socket < 0)
+        return;
     if (client.event_stream) {
         if (static_cast<std::int32_t>(now_ms - client.next_event_ms) >= 0) {
             if (!SendEvent(client, context.write_events)) {
@@ -258,8 +302,8 @@ void ServiceClient(ClientSlot& client, const HttpServerContext& context,
         return;
     }
     const std::size_t available = client.request.size() - client.request_length;
-    const int received = lwip_recv(client.socket, client.request.data() + client.request_length,
-                                   available, 0);
+    const int received =
+        lwip_recv(client.socket, client.request.data() + client.request_length, available, 0);
     if (received > 0) {
         client.request_length += static_cast<std::size_t>(received);
         if (HeaderComplete(client)) {
@@ -349,8 +393,8 @@ void CloseAll(int& listener, std::array<ClientSlot, HttpServer::kClientLimit>& c
             IP4_ADDR(ip_2_ip4(&gateway), 192U, 168U, 4U, 1U);
             IP4_ADDR(ip_2_ip4(&netmask), 255U, 255U, 255U, 0U);
             cyw43_arch_lwip_begin();
-            const bool dhcp_started = dhcp_server.Start(
-                &cyw43_state.netif[CYW43_ITF_AP], gateway, netmask);
+            const bool dhcp_started =
+                dhcp_server.Start(&cyw43_state.netif[CYW43_ITF_AP], gateway, netmask);
             cyw43_arch_lwip_end();
             listener = dhcp_started ? CreateListener() : -1;
             ap_active = dhcp_started && listener >= 0;

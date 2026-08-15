@@ -1,6 +1,17 @@
-BasedOnStyle: LLVM
-IndentWidth: 4
+# This file makes the project's existing C++ layout repeatable in editors and
+# CI.  It intentionally applies only to our source, headers, and tests—not to
+# vendored FreeRTOS, Pico SDK, or Catch2 code.
+BasedOnStyle: Google
+Language: Cpp
+Standard: c++17
 ColumnLimit: 100
-DerivePointerAlignment: false
+IndentWidth: 4
+ContinuationIndentWidth: 4
 PointerAlignment: Left
-SortIncludes: CaseSensitive
+AccessModifierOffset: -4
+SortIncludes: Never
+AllowShortFunctionsOnASingleLine: Empty
+AllowShortIfStatementsOnASingleLine: Never
+BreakBeforeBraces: Attach
+SpaceBeforeParens: ControlStatements
+Cpp11BracedListStyle: true

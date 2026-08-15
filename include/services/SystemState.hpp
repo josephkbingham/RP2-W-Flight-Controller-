@@ -35,7 +35,7 @@ enum class StateRequest : std::uint8_t {
 };
 
 class SystemStateMachine final {
-  public:
+public:
     [[nodiscard]] SystemState State() const noexcept {
         return static_cast<SystemState>(state_.load(std::memory_order_acquire));
     }
@@ -54,9 +54,9 @@ class SystemStateMachine final {
         return Result<void>::Success();
     }
 
-  private:
+private:
     [[nodiscard]] static constexpr SystemState NextState(SystemState state,
-                                                          StateRequest request) noexcept {
+                                                         StateRequest request) noexcept {
         switch (request) {
             case StateRequest::BeginSelfTest:
                 return state == SystemState::BOOT ? SystemState::SELF_TEST : state;
@@ -74,7 +74,8 @@ class SystemStateMachine final {
             case StateRequest::Fault:
                 return SystemState::FAULT;
             case StateRequest::Arm:
-                // Phase 3 has no validated receiver or actuator path, therefore arm is prohibited.
+                // Phase 10 acquires the IMU but still has no validated actuator path;
+                // therefore arm remains prohibited.
                 return state;
         }
         return state;
@@ -86,14 +87,22 @@ class SystemStateMachine final {
 
 [[nodiscard]] constexpr const char* ToString(SystemState state) noexcept {
     switch (state) {
-        case SystemState::BOOT: return "BOOT";
-        case SystemState::SELF_TEST: return "SELF_TEST";
-        case SystemState::DISARMED: return "DISARMED";
-        case SystemState::MAINTENANCE: return "MAINTENANCE";
-        case SystemState::ARMING_CHECK: return "ARMING_CHECK";
-        case SystemState::ARMED: return "ARMED";
-        case SystemState::FAILSAFE: return "FAILSAFE";
-        case SystemState::FAULT: return "FAULT";
+        case SystemState::BOOT:
+            return "BOOT";
+        case SystemState::SELF_TEST:
+            return "SELF_TEST";
+        case SystemState::DISARMED:
+            return "DISARMED";
+        case SystemState::MAINTENANCE:
+            return "MAINTENANCE";
+        case SystemState::ARMING_CHECK:
+            return "ARMING_CHECK";
+        case SystemState::ARMED:
+            return "ARMED";
+        case SystemState::FAILSAFE:
+            return "FAILSAFE";
+        case SystemState::FAULT:
+            return "FAULT";
     }
     return "UNKNOWN";
 }

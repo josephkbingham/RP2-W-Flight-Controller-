@@ -10,7 +10,7 @@
 namespace gasb::web {
 
 class JsonWriter final {
-  public:
+public:
     JsonWriter(char* buffer, std::size_t capacity) noexcept : buffer_(buffer), capacity_(capacity) {
         if (capacity_ > 0U) {
             buffer_[0] = '\0';
@@ -19,10 +19,18 @@ class JsonWriter final {
         }
     }
 
-    [[nodiscard]] bool BeginObject() noexcept { return BeginContainer('{', Container::Object); }
-    [[nodiscard]] bool EndObject() noexcept { return EndContainer('}', Container::Object); }
-    [[nodiscard]] bool BeginArray() noexcept { return BeginContainer('[', Container::Array); }
-    [[nodiscard]] bool EndArray() noexcept { return EndContainer(']', Container::Array); }
+    [[nodiscard]] bool BeginObject() noexcept {
+        return BeginContainer('{', Container::Object);
+    }
+    [[nodiscard]] bool EndObject() noexcept {
+        return EndContainer('}', Container::Object);
+    }
+    [[nodiscard]] bool BeginArray() noexcept {
+        return BeginContainer('[', Container::Array);
+    }
+    [[nodiscard]] bool EndArray() noexcept {
+        return EndContainer(']', Container::Array);
+    }
 
     [[nodiscard]] bool Key(const char* key) noexcept {
         if (!ok_ || depth_ == 0U || stack_[depth_ - 1U].kind != Container::Object ||
@@ -46,18 +54,42 @@ class JsonWriter final {
 
     [[nodiscard]] bool Unsigned(std::uint64_t value) noexcept {
         char number[24]{};
-        const int length = std::snprintf(number, sizeof(number), "%llu",
-                                         static_cast<unsigned long long>(value));
-        return length > 0 && static_cast<std::size_t>(length) < sizeof(number) &&
-               BeforeValue() && Append(number, static_cast<std::size_t>(length)) && AfterValue();
+        const int length =
+            std::snprintf(number, sizeof(number), "%llu", static_cast<unsigned long long>(value));
+        return length > 0 && static_cast<std::size_t>(length) < sizeof(number) && BeforeValue() &&
+               Append(number, static_cast<std::size_t>(length)) && AfterValue();
     }
 
     [[nodiscard]] bool Signed(std::int64_t value) noexcept {
         char number[24]{};
-        const int length = std::snprintf(number, sizeof(number), "%lld",
-                                         static_cast<long long>(value));
-        return length > 0 && static_cast<std::size_t>(length) < sizeof(number) &&
-               BeforeValue() && Append(number, static_cast<std::size_t>(length)) && AfterValue();
+        const int length =
+            std::snprintf(number, sizeof(number), "%lld", static_cast<long long>(value));
+        return length > 0 && static_cast<std::size_t>(length) < sizeof(number) && BeforeValue() &&
+               Append(number, static_cast<std::size_t>(length)) && AfterValue();
+    }
+
+    // Writes a fixed-point JSON number without floating-point formatting.
+    // `scaled_value=1234, decimal_places=3` produces `1.234`.
+    [[nodiscard]] bool Fixed(std::int64_t scaled_value, std::uint8_t decimal_places) noexcept {
+        if (decimal_places == 0U)
+            return Signed(scaled_value);
+        if (decimal_places > 9U)
+            return Fail();
+        std::uint64_t divisor = 1U;
+        for (std::uint8_t digit = 0U; digit < decimal_places; ++digit) divisor *= 10U;
+        const bool negative = scaled_value < 0;
+        const std::uint64_t magnitude = negative
+                                            ? static_cast<std::uint64_t>(-(scaled_value + 1)) + 1U
+                                            : static_cast<std::uint64_t>(scaled_value);
+        const std::uint64_t whole = magnitude / divisor;
+        const std::uint64_t fraction = magnitude % divisor;
+        char number[40]{};
+        const int length =
+            std::snprintf(number, sizeof(number), negative ? "-%llu.%0*llu" : "%llu.%0*llu",
+                          static_cast<unsigned long long>(whole), static_cast<int>(decimal_places),
+                          static_cast<unsigned long long>(fraction));
+        return length > 0 && static_cast<std::size_t>(length) < sizeof(number) && BeforeValue() &&
+               Append(number, static_cast<std::size_t>(length)) && AfterValue();
     }
 
     [[nodiscard]] bool Boolean(bool value) noexcept {
@@ -69,12 +101,20 @@ class JsonWriter final {
         return BeforeValue() && Append("null", 4U) && AfterValue();
     }
 
-    [[nodiscard]] bool Ok() const noexcept { return ok_ && depth_ == 0U && root_written_; }
-    [[nodiscard]] bool Healthy() const noexcept { return ok_; }
-    [[nodiscard]] std::size_t Size() const noexcept { return size_; }
-    [[nodiscard]] const char* Data() const noexcept { return buffer_; }
+    [[nodiscard]] bool Ok() const noexcept {
+        return ok_ && depth_ == 0U && root_written_;
+    }
+    [[nodiscard]] bool Healthy() const noexcept {
+        return ok_;
+    }
+    [[nodiscard]] std::size_t Size() const noexcept {
+        return size_;
+    }
+    [[nodiscard]] const char* Data() const noexcept {
+        return buffer_;
+    }
 
-  private:
+private:
     enum class Container : std::uint8_t { Object = 0, Array };
     struct Frame final {
         Container kind{Container::Object};
@@ -142,19 +182,44 @@ class JsonWriter final {
              *cursor != 0U; ++cursor) {
             const unsigned char character = *cursor;
             switch (character) {
-                case '"': if (!Append("\\\"", 2U)) return false; break;
-                case '\\': if (!Append("\\\\", 2U)) return false; break;
-                case '\b': if (!Append("\\b", 2U)) return false; break;
-                case '\f': if (!Append("\\f", 2U)) return false; break;
-                case '\n': if (!Append("\\n", 2U)) return false; break;
-                case '\r': if (!Append("\\r", 2U)) return false; break;
-                case '\t': if (!Append("\\t", 2U)) return false; break;
+                case '"':
+                    if (!Append("\\\"", 2U))
+                        return false;
+                    break;
+                case '\\':
+                    if (!Append("\\\\", 2U))
+                        return false;
+                    break;
+                case '\b':
+                    if (!Append("\\b", 2U))
+                        return false;
+                    break;
+                case '\f':
+                    if (!Append("\\f", 2U))
+                        return false;
+                    break;
+                case '\n':
+                    if (!Append("\\n", 2U))
+                        return false;
+                    break;
+                case '\r':
+                    if (!Append("\\r", 2U))
+                        return false;
+                    break;
+                case '\t':
+                    if (!Append("\\t", 2U))
+                        return false;
+                    break;
                 default:
                     if (character < 0x20U) {
-                        const char escaped[] = {'\\', 'u', '0', '0',
+                        const char escaped[] = {'\\',
+                                                'u',
+                                                '0',
+                                                '0',
                                                 kHex[(character >> 4U) & 0x0fU],
                                                 kHex[character & 0x0fU]};
-                        if (!Append(escaped, sizeof(escaped))) return false;
+                        if (!Append(escaped, sizeof(escaped)))
+                            return false;
                     } else if (!AppendChar(static_cast<char>(character))) {
                         return false;
                     }
@@ -164,7 +229,9 @@ class JsonWriter final {
         return AppendChar('"');
     }
 
-    [[nodiscard]] bool AppendChar(char character) noexcept { return Append(&character, 1U); }
+    [[nodiscard]] bool AppendChar(char character) noexcept {
+        return Append(&character, 1U);
+    }
 
     [[nodiscard]] bool Append(const char* text, std::size_t length) noexcept {
         if (!ok_ || length > capacity_ || size_ > capacity_ - length ||

@@ -68,11 +68,33 @@ set(GASB_PROJECT_SOURCES
     src/network/DhcpServer.cpp
     src/network/NetworkDiagnostics.cpp
     src/platform/BoardPlatform.cpp
+    src/platform/PicoBatteryMonitor.cpp
+    src/platform/PicoBmp388Bus.cpp
+    src/platform/PicoMpu9250Bus.cpp
+    src/storage/FlashConfigurationBackend.cpp
     src/web/HttpServer.cpp
     src/web/WebAssets.cpp
 )
 
 add_executable(gasb_one ${GASB_PROJECT_SOURCES})
+
+# Phase 5 owns the lower 2 MiB for the active image, reserves the upper half
+# for future OTA staging, and uses only the final two 4 KiB sectors for the
+# dual configuration store.  Generate the SDK linker script verbatim with
+# additional assertions so an oversized firmware image fails the link.
+set(_gasb_default_linker_script
+    "${PICO_SDK_PATH}/src/rp2_common/pico_crt0/rp2350/memmap_default.ld")
+set(_gasb_phase5_linker_script
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/gasb_phase5_memmap.ld")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    "${_gasb_default_linker_script}")
+file(READ "${_gasb_default_linker_script}" _gasb_linker_contents)
+string(APPEND _gasb_linker_contents
+    "\nASSERT(ORIGIN(FLASH) == 0x10000000, \"GASB requires XIP flash at 0x10000000\")\n"
+    "ASSERT(LENGTH(FLASH) == 0x400000, \"GASB Phase 5 requires 4 MiB flash\")\n"
+    "ASSERT(__flash_binary_end <= 0x10200000, \"GASB active image exceeds reserved 2 MiB region\")\n")
+file(WRITE "${_gasb_phase5_linker_script}" "${_gasb_linker_contents}")
+pico_set_linker_script(gasb_one "${_gasb_phase5_linker_script}")
 
 target_include_directories(gasb_one PRIVATE
     "${CMAKE_CURRENT_LIST_DIR}/include"
@@ -85,11 +107,21 @@ gasb_apply_project_source_warnings(${GASB_PROJECT_SOURCES})
 target_link_libraries(gasb_one PRIVATE
     pico_stdlib
     hardware_gpio
+    hardware_adc
+    hardware_flash
+    hardware_i2c
+    hardware_spi
+    hardware_uart
     hardware_watchdog
     FreeRTOS-Kernel-Static
     FreeRTOS-Kernel-Heap4
+    pico_flash
     pico_cyw43_arch_lwip_sys_freertos
 )
+
+if(CMAKE_BUILD_TYPE STREQUAL "Debug")
+    target_compile_definitions(gasb_one PRIVATE GASB_ENABLE_DESTRUCTIVE_FLASH_TESTS=1)
+endif()
 
 target_compile_definitions(gasb_one PRIVATE
     PICO_STDIO_USB_CONNECT_WAIT_TIMEOUT_MS=2000

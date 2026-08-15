@@ -19,6 +19,13 @@ enum class HealthComponent : std::uint8_t {
     Output,
     Wifi,
     Http,
+    Rc,
+    Battery,
+    Barometer,
+    Gps,
+    Imu,
+    Magnetometer,
+    Configuration,
     Count,
 };
 
@@ -30,14 +37,14 @@ struct HealthEntry final {
 };
 
 class HealthRegistry final {
-  public:
+public:
     static constexpr std::size_t kCount = static_cast<std::size_t>(HealthComponent::Count);
 
     void Update(HealthComponent component, HealthState state, std::uint32_t now_ms) noexcept {
         auto& entry = entries_[static_cast<std::size_t>(component)];
         const auto previous = static_cast<HealthState>(entry.state.load(std::memory_order_relaxed));
-        if ((state == HealthState::Failed || state == HealthState::Stale) &&
-            previous != state && entry.fault_count.load(std::memory_order_relaxed) != UINT32_MAX) {
+        if ((state == HealthState::Failed || state == HealthState::Stale) && previous != state &&
+            entry.fault_count.load(std::memory_order_relaxed) != UINT32_MAX) {
             entry.fault_count.fetch_add(1U, std::memory_order_relaxed);
         }
         entry.last_update_ms.store(now_ms, std::memory_order_relaxed);
@@ -60,7 +67,7 @@ class HealthRegistry final {
         return result;
     }
 
-  private:
+private:
     struct AtomicHealthEntry final {
         std::atomic<std::uint8_t> state{static_cast<std::uint8_t>(HealthState::Initializing)};
         std::atomic<std::uint32_t> sequence{0U};
@@ -72,27 +79,56 @@ class HealthRegistry final {
 
 [[nodiscard]] constexpr const char* ToString(HealthState state) noexcept {
     switch (state) {
-        case HealthState::Initializing: return "INITIALIZING";
-        case HealthState::Ok: return "OK";
-        case HealthState::Degraded: return "DEGRADED";
-        case HealthState::Failed: return "FAILED";
-        case HealthState::Stale: return "STALE";
-        case HealthState::NotPresent: return "NOT_PRESENT";
+        case HealthState::Initializing:
+            return "INITIALIZING";
+        case HealthState::Ok:
+            return "OK";
+        case HealthState::Degraded:
+            return "DEGRADED";
+        case HealthState::Failed:
+            return "FAILED";
+        case HealthState::Stale:
+            return "STALE";
+        case HealthState::NotPresent:
+            return "NOT_PRESENT";
     }
     return "UNKNOWN";
 }
 
 [[nodiscard]] constexpr const char* ToString(HealthComponent component) noexcept {
     switch (component) {
-        case HealthComponent::Board: return "board";
-        case HealthComponent::Core0: return "core0";
-        case HealthComponent::Core1: return "core1";
-        case HealthComponent::Cli: return "cli";
-        case HealthComponent::Watchdog: return "watchdog";
-        case HealthComponent::Output: return "output";
-        case HealthComponent::Wifi: return "wifi";
-        case HealthComponent::Http: return "http";
-        case HealthComponent::Count: break;
+        case HealthComponent::Board:
+            return "board";
+        case HealthComponent::Core0:
+            return "core0";
+        case HealthComponent::Core1:
+            return "core1";
+        case HealthComponent::Cli:
+            return "cli";
+        case HealthComponent::Watchdog:
+            return "watchdog";
+        case HealthComponent::Output:
+            return "output";
+        case HealthComponent::Wifi:
+            return "wifi";
+        case HealthComponent::Http:
+            return "http";
+        case HealthComponent::Rc:
+            return "rc";
+        case HealthComponent::Battery:
+            return "battery";
+        case HealthComponent::Barometer:
+            return "barometer";
+        case HealthComponent::Gps:
+            return "gps";
+        case HealthComponent::Imu:
+            return "imu";
+        case HealthComponent::Magnetometer:
+            return "magnetometer";
+        case HealthComponent::Configuration:
+            return "configuration";
+        case HealthComponent::Count:
+            break;
     }
     return "unknown";
 }

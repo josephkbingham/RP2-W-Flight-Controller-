@@ -33,6 +33,12 @@ content stops being ambiguous.
 | `docs/REQUIREMENTS_TRACEABILITY.md` | WORKING | Requirement → authority → phase → evidence mapping. |
 | `docs/RISK_REGISTER.md` | WORKING | Risks, likelihood, impact, controls, owners. |
 | `docs/SAFETY.md` | WORKING | The standing safety rules, in one short list. |
+| `docs/HARDWARE_AS_BUILT.md` | WORKING | **What the firmware actually does with the hardware**, plus the Rev3 deviation register. Supersedes Rev3 §5/§6/§8 for the live implementation; Rev3 remains authoritative for §3, §4, §7, §9, §10, §12. |
+| `docs/hardware/PINOUT_NETS.md` | WORKING | **Canonical KiCad net names** for every GPIO and rail, with physical pin numbers and ADC channel allocation. |
+| `docs/hardware/KICAD_HIERARCHY.md` | WORKING | Hierarchical sheet structure, per-sheet content, hierarchical pin inventory, global-vs-local scoping rules. |
+| `docs/hardware/PCBA_MIGRATION.md` | WORKING | Dev-board → single-board roadmap, the mandatory connector standard, on-board vs off-board partitioning, layout rules. |
+| `docs/hardware/HW_EXPANSION.md` | WORKING | Current sensing, per-cell voltage monitoring, external magnetometer — circuits, values and error budgets. |
+| `docs/RTOS_CXX_ORIENTATION.md` | WORKING | Beginner-oriented explanation of the current C++ task model, scheduling vocabulary, and ownership rules. |
 | `docs/HTTP_API.md` | *(Phase 3)* | Endpoints, auth, schemas, error codes. |
 | `docs/LOG_FORMAT.md` | *(Phase 15)* | Binary black-box record format. |
 
@@ -42,7 +48,10 @@ These subjects genuinely appear in more than one file. That is intentional; the 
 
 | Subject | Winner | Also appears in (informational only) |
 |---|---|---|
-| GPIO / pin assignments | `include/board/BoardDefinition.hpp` — it is compile-time enforced | Master §3.1, Guide §5, `ARCHITECTURE.md` §9.2 |
+| GPIO / pin assignments | `include/board/BoardDefinition.hpp` — it is compile-time enforced | Master §3.1, Guide §5, `ARCHITECTURE.md` §9.2, `HARDWARE_AS_BUILT.md` §3 |
+| Net names for schematic capture | `docs/hardware/PINOUT_NETS.md` | Nowhere else — pin *numbers* come from `BoardDefinition.hpp`, net *names* come from here |
+| Live peripheral configuration (baud, framing, ADC channel, bus instance) | `docs/HARDWARE_AS_BUILT.md` §3 | Guide §8.2 is madflight configuration and is **inert** — see `ARCHITECTURE.md` §3 |
+| Connector selection | `docs/hardware/PCBA_MIGRATION.md` §3 | Guide §6 describes point-to-point wiring for the dev-board stage |
 | Phase order and numbering | `PHASE_PLAN.md` crosswalk | Master §8, `TOOLCHAIN.txt` phases, Guide stages, `ARCHITECTURE.md` §9.13 |
 | Per-phase acceptance checkboxes | `PHASE_PLAN.md` | `BRING_UP.md` (expanded copy for the active phase only) |
 | Channel map | Master §4.2 (AETR correction) | Guide §8.3 and `TOOLCHAIN.txt` are **wrong** here — both put throttle on ch4; see `ARCHITECTURE.md` §3 |

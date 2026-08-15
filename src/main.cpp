@@ -18,7 +18,7 @@ int main() {
     // task control block could not be initialized, which is unsafe to recover
     // from because the watchdog and health model would be incomplete.
     if (!gasb::app::Application::CreateTasks()) {
-        panic("Failed to create static GASB ONE Phase 3 tasks");
+        panic("Failed to create static GASB ONE Phase 10 tasks");
     }
 
     // This normally never returns.  From this point FreeRTOS chooses which
